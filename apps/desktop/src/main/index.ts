@@ -1,6 +1,8 @@
 import { join } from 'node:path';
-import { app, type BrowserWindow, session } from 'electron';
+import { app, type BrowserWindow, net, safeStorage, session } from 'electron';
 import type { AppConfig } from '../common/ipc';
+import { createAuthClient } from './auth/authClient';
+import { createTokenStore } from './auth/tokenStore';
 import { loadConfig } from './config';
 import { buildCsp } from './csp';
 import { registerIpc } from './ipc';
@@ -87,7 +89,19 @@ function start(): void {
       return allowed.has(permission) && isAppOrigin(origin);
     });
 
+    // safeStorage só funciona depois do `ready` (DPAPI no Windows)
+    const auth = createAuthClient({
+      getApiUrl: () => config.apiUrl,
+      store: createTokenStore(join(userDataDir, 'session.bin'), {
+        isAvailable: () => safeStorage.isEncryptionAvailable(),
+        encrypt: (plain) => safeStorage.encryptString(plain),
+        decrypt: (data) => safeStorage.decryptString(data),
+      }),
+      fetch: (input, init) => net.fetch(input instanceof URL ? input.toString() : input, init),
+    });
+
     registerIpc({
+      auth,
       userDataDir,
       getConfig: () => config,
       setConfig: (c) => {

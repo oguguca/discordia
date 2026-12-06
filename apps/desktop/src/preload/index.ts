@@ -6,6 +6,13 @@ const api: DiscordiaApi = {
     get: () => ipcRenderer.invoke(IpcChannel.configGet),
     setApiUrl: (url) => ipcRenderer.invoke(IpcChannel.configSetApiUrl, url),
   },
+  auth: {
+    register: (input) => ipcRenderer.invoke(IpcChannel.authRegister, input),
+    login: (input) => ipcRenderer.invoke(IpcChannel.authLogin, input),
+    restore: () => ipcRenderer.invoke(IpcChannel.authRestore),
+    refresh: () => ipcRenderer.invoke(IpcChannel.authRefresh),
+    logout: () => ipcRenderer.invoke(IpcChannel.authLogout),
+  },
   shell: {
     openExternal: (url) => ipcRenderer.invoke(IpcChannel.shellOpenExternal, url),
   },
