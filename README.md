@@ -14,18 +14,50 @@ servidores, canais de texto e canais de voz com câmera e compartilhamento de te
 
 ## Pré-requisitos (desenvolvimento)
 
-- Windows x64, Node.js 22.12 ou mais novo, npm.
-- Um banco PostgreSQL. Em desenvolvimento usamos um branch `dev` do Neon.
-- `livekit-server.exe` em `tools/` (baixado pelo script da etapa de voz).
+- Windows x64, Node.js 22.12 ou mais novo, npm 12.
+- Um banco PostgreSQL. Em desenvolvimento usamos o branch `dev` do Neon.
+
+## Primeira vez
+
+1. Instale as dependências e baixe o Electron:
+
+   ```bash
+   npm install
+   npx electron --version
+   ```
+
+   (O npm 12 não roda scripts de instalação sem aprovação; o binário do Electron é baixado
+   no primeiro uso.)
+
+2. Configure a API: copie `apps/server/.env.example` para `apps/server/.env` e preencha
+   `DATABASE_URL` (string do Neon com pooling), `DIRECT_URL` (sem pooling) e `JWT_SECRET`.
+3. Aplique as migrações no banco de desenvolvimento:
+
+   ```bash
+   npm run db:deploy -w @discordia/server
+   ```
+
+## Rodando
+
+Em terminais separados:
+
+```bash
+npm run dev -w @discordia/server        # API em http://localhost:4000
+npm run dev -w @discordia/desktop       # app (Vite em http://localhost:5320)
+npm run dev:second -w @discordia/desktop  # segunda instância, perfil "b"
+```
+
+A segunda instância usa outra pasta de dados (`%APPDATA%\Discordia-b`), então dá para
+entrar com outro usuário no mesmo PC. A URL da API pode ser trocada na tela "Servidor" do
+app.
 
 ## Comandos
 
 ```bash
-npm install            # instala tudo (workspaces)
-npm run lint           # ESLint
-npm run format         # Prettier
-npm run typecheck      # TypeScript em todos os pacotes
-npm test               # Vitest em todos os pacotes
+npm run check   # Prettier + ESLint + TypeScript
+npm test        # Vitest em todos os pacotes
+npm run format  # formata tudo
 ```
 
-Mais detalhes de cada app ficam nos READMEs das pastas `apps/*`.
+Os testes do servidor usam o schema `test` do branch `dev` do Neon e o recriam a cada
+execução (apenas esse schema).
