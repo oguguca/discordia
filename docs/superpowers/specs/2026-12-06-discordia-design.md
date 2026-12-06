@@ -60,8 +60,9 @@ como eco** para quem está assistindo. O instalador instala e o app se atualiza 
 
 - Stack definida pelo usuário (seção 5). Trocas só com aprovação.
 - Somente Windows x64.
-- PC de desenvolvimento sem Docker e sem WSL. Em desenvolvimento usamos o **PostgreSQL 18
-  nativo** já instalado (porta 5115) e o **`livekit-server.exe` nativo** em modo dev. O
+- PC de desenvolvimento sem Docker e sem WSL. Em desenvolvimento o banco é um **branch `dev`
+  do Neon** (a senha do Postgres local é desconhecida) e a mídia usa o
+  **`livekit-server.exe` nativo** em modo dev. O
   `docker-compose.yml` continua no repositório para o servidor de produção, mas não pode ser
   testado neste PC.
 - **Banco de produção: Neon** (Postgres gerenciado, região AWS São Paulo), usado só como
@@ -345,7 +346,7 @@ Os valores exatos de bitrate e codec podem ser ajustados nos testes reais.
 
 ### 6.15 Infraestrutura
 
-- **Desenvolvimento (este PC)**: Postgres 18 nativo, `livekit-server.exe` baixado da release
+- **Desenvolvimento (este PC)**: branch `dev` do Neon, `livekit-server.exe` baixado da release
   oficial para `tools/` (fora do Git), rodando com `--dev` e um `livekit.dev.yaml` que aponta
   os webhooks para a API local.
 - **Produção**: banco no Neon. No servidor, `docker-compose.yml` com o LiveKit (e um
@@ -384,7 +385,8 @@ Os valores exatos de bitrate e codec podem ser ajustados nos testes reais.
 
 ## 9. Testes
 
-- Vitest com supertest contra um banco de teste real (`discordia_test`) para:
+- Vitest com supertest contra um banco real: o branch `dev` do Neon, num schema separado `test`
+  (`?schema=test`), limpo antes de cada suíte. Cobre:
   - cadastro, login, refresh com rotação, detecção de reuso, logout;
   - acesso a servidor só para membros, regras do dono;
   - editar e apagar só a própria mensagem;
@@ -404,8 +406,8 @@ Os valores exatos de bitrate e codec podem ser ajustados nos testes reais.
 - Protocolo `app://` em produção para ter CSP por cabeçalho.
 - Avatares guardados em disco no servidor.
 - Docker de produção com Caddy para TLS.
-- Neon (pooled para a API, direta para migrações); desenvolvimento e testes no Postgres local (rápido, isolado,
-  sem gastar o limite do plano grátis).
+- Neon: branch principal para produção, branch `dev` para desenvolvimento e testes (schema
+  `test`). Pooled para a API, direta para migrações.
 - Atalho padrão de mutar: `Ctrl+Shift+M`.
 
 ## 11. O que fica a cargo de quem implementa
