@@ -1,0 +1,22 @@
+node_modules/
+out/
+dist/
+release/
+coverage/
+*.log
+.DS_Store
+
+# env files (keep the examples)
+.env
+.env.*
+!.env.example
+
+# local tools (livekit-server.exe etc.)
+tools/
+
+# generated
+apps/server/src/generated/
+apps/server/uploads/
+
+# agent scratch
+.superpowers/

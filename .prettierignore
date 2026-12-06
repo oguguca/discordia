@@ -1,0 +1,10 @@
+node_modules
+out
+dist
+release
+coverage
+tools
+apps/server/src/generated
+apps/server/prisma/migrations
+package-lock.json
+docs
