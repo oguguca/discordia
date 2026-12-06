@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { resolveUserDataDir } from './profile';
 
-const base = 'C:\Users\ana\AppData\Roaming\Discordia';
+const base = 'C:/Users/ana/AppData/Roaming/Discordia';
 
 describe('resolveUserDataDir', () => {
   it('uses base dir when packaged', () => {
