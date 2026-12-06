@@ -1,18 +1,33 @@
 import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
+import { useNavigate } from 'react-router';
+import { Button } from '../components/Button';
+import { Field } from '../components/Field';
 
 export function SettingsPage() {
+  const navigate = useNavigate();
   const config = useQuery({ queryKey: ['config'], queryFn: () => window.discordia.config.get() });
 
   return (
-    <main className="flex h-full items-center justify-center bg-ink-900 p-8">
-      <div className="w-full max-w-md rounded-2xl border border-ink-700 bg-ink-850 p-8 shadow-2xl shadow-black/40">
-        <h1 className="font-display text-2xl font-semibold tracking-tight">Configurações</h1>
-        <p className="mt-1 text-sm text-ink-300">Endereço do servidor do Discordia.</p>
+    <main className="flex h-full items-center justify-center bg-night-900 p-8">
+      <div className="w-full max-w-md">
+        <button
+          type="button"
+          onClick={() => void navigate(-1)}
+          className="flex items-center gap-1.5 text-sm text-chalk-300 hover:text-chalk-100"
+        >
+          <ArrowLeft size={16} />
+          Voltar
+        </button>
+        <h1 className="mt-6 font-display text-3xl font-semibold tracking-tight">Servidor</h1>
+        <p className="mt-2 text-chalk-300">
+          Endereço do servidor do Discordia que a sua turma usa. Ao trocar, você sai da conta atual.
+        </p>
         {config.data ? (
           <ApiUrlForm initialApiUrl={config.data.apiUrl} />
         ) : (
-          <p className="mt-6 text-sm text-ink-400">Carregando…</p>
+          <p className="mt-8 text-sm text-chalk-500">Carregando…</p>
         )}
       </div>
     </main>
@@ -29,7 +44,7 @@ function ApiUrlForm({ initialApiUrl }: { initialApiUrl: string }) {
     setError(null);
     setSaving(true);
     try {
-      // a janela recarrega depois de salvar
+      // o processo main salva, encerra a sessão e recarrega a janela
       await window.discordia.config.setApiUrl(apiUrl);
     } catch (err) {
       setError(errorMessage(err));
@@ -38,34 +53,18 @@ function ApiUrlForm({ initialApiUrl }: { initialApiUrl: string }) {
   }
 
   return (
-    <form onSubmit={onSubmit}>
-      <label
-        htmlFor="api-url"
-        className="mt-6 block text-xs font-semibold uppercase tracking-wider text-ink-300"
-      >
-        URL do servidor
-      </label>
-      <input
-        id="api-url"
+    <form onSubmit={onSubmit} noValidate className="mt-8 space-y-6">
+      <Field
+        label="URL do servidor"
         type="url"
         value={apiUrl}
         onChange={(e) => setApiUrl(e.target.value)}
         placeholder="https://discordia.exemplo.com"
-        className="mt-2 w-full rounded-lg border border-ink-600 bg-ink-950 px-3 py-2.5 text-ink-100 placeholder:text-ink-400 focus:border-ember-400 focus:outline-none"
-        required
+        error={error ?? undefined}
       />
-      {error && (
-        <p role="alert" className="mt-2 text-sm text-danger-400">
-          {error}
-        </p>
-      )}
-      <button
-        type="submit"
-        disabled={saving}
-        className="mt-6 w-full rounded-lg bg-ember-500 px-4 py-2.5 font-semibold text-white transition hover:bg-ember-400 disabled:opacity-50"
-      >
-        {saving ? 'Salvando…' : 'Salvar'}
-      </button>
+      <Button type="submit" disabled={saving || apiUrl === initialApiUrl}>
+        {saving ? 'Salvando…' : 'Salvar servidor'}
+      </Button>
     </form>
   );
 }

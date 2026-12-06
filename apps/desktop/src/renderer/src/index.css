@@ -2,23 +2,31 @@
 
 @theme {
   --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-  --font-display: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', 'Segoe UI Variable Display', sans-serif;
 
-  --color-ink-950: #0b0c0e;
-  --color-ink-900: #111214;
-  --color-ink-850: #16171a;
-  --color-ink-800: #1c1d21;
-  --color-ink-700: #26272c;
-  --color-ink-600: #34353b;
-  --color-ink-400: #7b7d86;
-  --color-ink-300: #a3a5ad;
-  --color-ink-100: #e6e7ea;
+  /* Noite: base berinjela, não preto neutro */
+  --color-night-950: #0f0d14;
+  --color-night-900: #15121c;
+  --color-night-850: #1a1623;
+  --color-night-800: #1e1a28;
+  --color-night-700: #282236;
+  --color-night-600: #3a3349;
+  --color-night-500: #514868;
 
-  --color-ember-500: #ff5a36;
-  --color-ember-400: #ff7a5c;
-  --color-ember-600: #e24420;
-  --color-moss-400: #5fd38d;
-  --color-danger-400: #ff6b6b;
+  --color-chalk-100: #ece8f4;
+  --color-chalk-300: #a59fb5;
+  --color-chalk-500: #6f6882;
+
+  /* Cravo: a luz de "no ar" */
+  --color-marigold-300: #f7d683;
+  --color-marigold-400: #f2c14e;
+  --color-marigold-500: #e0a92c;
+  --color-marigold-950: #1d1606;
+
+  --color-mint-400: #4fd1a5;
+  --color-coral-400: #ff7b7b;
+  --color-sky-400: #7fb4ff;
+  --color-rose-400: #f08cc0;
 }
 
 html,
@@ -29,19 +37,45 @@ body,
 
 body {
   margin: 0;
-  background: var(--color-ink-900);
-  color: var(--color-ink-100);
+  background: var(--color-night-900);
+  color: var(--color-chalk-100);
   font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   user-select: none;
 }
 
 input,
-textarea {
+textarea,
+[data-selectable] {
   user-select: text;
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-ember-400);
+  outline: 2px solid var(--color-marigold-400);
   outline-offset: 2px;
+}
+
+@keyframes speaking {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px var(--color-mint-400);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px var(--color-mint-400),
+      0 0 0 7px rgb(79 209 165 / 0.18);
+  }
+}
+
+.speaking-ring {
+  animation: speaking 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .speaking-ring {
+    animation: none;
+    box-shadow: 0 0 0 2px var(--color-mint-400);
+  }
 }
