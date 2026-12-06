@@ -64,12 +64,12 @@ como eco** para quem está assistindo. O instalador instala e o app se atualiza 
   nativo** já instalado (porta 5115) e o **`livekit-server.exe` nativo** em modo dev. O
   `docker-compose.yml` continua no repositório para o servidor de produção, mas não pode ser
   testado neste PC.
-- **Banco de produção: Supabase**, usado só como Postgres gerenciado (sem Supabase Auth nem
-  Realtime: a autenticação e o tempo real continuam no nosso backend). Conexão pelo *session
-  pooler* (porta 5432, funciona em IPv4) tanto para a API quanto para as migrações, porque o
-  backend é um processo de longa duração e não serverless. Limites do plano grátis: 500 MB,
-  sem backup automático, pausa após uma semana sem atividade. Por isso o deploy inclui um
-  backup periódico com `pg_dump`.
+- **Banco de produção: Neon** (Postgres gerenciado, região AWS São Paulo), usado só como
+  banco (sem o Better Auth do Neon: a autenticação e o tempo real continuam no nosso
+  backend). A API usa a string *pooled* (host com `-pooler`) e as migrações usam a string
+  direta (`DIRECT_URL`). Plano grátis: 1 GB, escala a zero quando inativo (a primeira
+  consulta depois de um tempo parado demora um pouco mais), restauração do histórico por
+  janela curta. O deploy inclui um backup periódico com `pg_dump`.
 - Projeto em `C:\dev\discordia`, fora do OneDrive (o OneDrive trava arquivos do
   `node_modules` durante o build).
 - Repositório: `https://github.com/oguguca/discordia`. O `electron-updater` baixa as
@@ -348,11 +348,11 @@ Os valores exatos de bitrate e codec podem ser ajustados nos testes reais.
 - **Desenvolvimento (este PC)**: Postgres 18 nativo, `livekit-server.exe` baixado da release
   oficial para `tools/` (fora do Git), rodando com `--dev` e um `livekit.dev.yaml` que aponta
   os webhooks para a API local.
-- **Produção**: banco no Supabase. No servidor, `docker-compose.yml` com o LiveKit (e um
-  Postgres opcional, para quem quiser rodar tudo sem Supabase), mais um
+- **Produção**: banco no Neon. No servidor, `docker-compose.yml` com o LiveKit (e um
+  Postgres opcional, para quem quiser rodar tudo sem o Neon), mais um
   `docker-compose.prod.yml` com a API e um proxy com TLS (Caddy), porque o LiveKit e a API
   precisam de HTTPS e WSS num domínio real. LiveKit em produção precisa das portas UDP
-  liberadas. As migrações rodam com `prisma migrate deploy` apontando para o Supabase. Um
+  liberadas. As migrações rodam com `prisma migrate deploy` apontando para o Neon. Um
   guia de deploy curto acompanha, com o backup periódico via `pg_dump`.
 
 ## 7. Interface
@@ -404,7 +404,7 @@ Os valores exatos de bitrate e codec podem ser ajustados nos testes reais.
 - Protocolo `app://` em produção para ter CSP por cabeçalho.
 - Avatares guardados em disco no servidor.
 - Docker de produção com Caddy para TLS.
-- Supabase via session pooler; desenvolvimento e testes no Postgres local (rápido, isolado,
+- Neon (pooled para a API, direta para migrações); desenvolvimento e testes no Postgres local (rápido, isolado,
   sem gastar o limite do plano grátis).
 - Atalho padrão de mutar: `Ctrl+Shift+M`.
 
