@@ -1,5 +1,5 @@
 import { execSync } from 'node:child_process';
-import { TEST_SCHEMA, testDatabaseUrl, withSchema } from './testEnv';
+import { SERVER_DIR, TEST_SCHEMA, testDatabaseUrl, withSchema } from './testEnv';
 
 /**
  * Recria o schema `test` do zero e aplica todas as migrações.
@@ -16,6 +16,7 @@ export default function setup() {
     throw new Error('Reset recusado: os testes só podem resetar o schema "test".');
   }
   execSync('npx prisma migrate reset --force', {
+    cwd: SERVER_DIR,
     stdio: 'inherit',
     env: {
       ...process.env,
