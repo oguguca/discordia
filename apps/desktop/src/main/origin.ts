@@ -1,9 +1,12 @@
+import { app } from 'electron';
+import { resolveDevServerUrl } from './devServer';
+
 /** Origem do app em produção (protocolo próprio, ver protocol.ts). */
 export const APP_ORIGIN = 'app://discordia';
 
 /** Servidor do Vite em desenvolvimento (definido pelo electron-vite). */
 export function devServerUrl(): string | undefined {
-  return process.env['ELECTRON_RENDERER_URL'] || undefined;
+  return resolveDevServerUrl(process.env['ELECTRON_RENDERER_URL'], app.isPackaged);
 }
 
 export function isAppOrigin(url: string | undefined): boolean {
