@@ -1,0 +1,5 @@
+{
+  "name": "echo-audio-spike",
+  "private": true,
+  "main": "main.cjs"
+}
