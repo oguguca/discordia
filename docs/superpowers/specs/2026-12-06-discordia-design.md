@@ -239,7 +239,13 @@ Essas regras ficam em funções puras e serviços testados com Vitest (seção 9
   (como no Discord). Desensurdecer restaura o estado anterior do microfone.
 - Dispositivos: `Room.switchActiveDevice` para entrada de áudio, saída de áudio e câmera.
   Escolha salva nas configurações locais.
-- Áudio do microfone com `echoCancellation`, `noiseSuppression` e `autoGainControl` ligados.
+- Áudio do microfone com `echoCancellation` e `autoGainControl` ligados. A supressão de ruído
+  é feita por um modelo local (GTCRN, ou RNNoise) rodando como processador do LiveKit, com a
+  porta de ruído ("sensibilidade de entrada", em dB) opcional. Enquanto um modelo está ligado,
+  o `noiseSuppression` do Chromium fica desligado, porque os dois juntos abafam a voz; com o
+  modelo desligado, ele volta a ficar ligado. Os modelos rodam a 48 kHz num `AudioContext`
+  próprio. Opus a 64 kbps com RED. Nenhum modelo aberto separa a sua voz de outras vozes (TV);
+  isso exigiria o Krisp, que depende do LiveKit Cloud (fora de escopo).
 - Atalho global (padrão `Ctrl+Shift+M`, configurável) registrado com `globalShortcut` no
   main, que avisa o renderer por IPC. Funciona com o app minimizado.
 
@@ -304,7 +310,9 @@ Os valores exatos de bitrate e codec podem ser ajustados nos testes reais.
 - Em produção o renderer é servido por um protocolo próprio `app://` (registrado como
   seguro) em vez de `file://`. Isso permite enviar o cabeçalho de **CSP** gerado pelo main,
   que libera só a origem da API configurada (HTTP e WS), a URL do LiveKit, `blob:` e
-  `data:` para mídia e imagens. Em desenvolvimento, o mesmo CSP vai pelos cabeçalhos do
+  `data:` para mídia e imagens. O `script-src` inclui `'wasm-unsafe-eval'` (e nada de
+  `'unsafe-eval'`), porque os modelos de ruído são WebAssembly; os worklets e os `.wasm`
+  saem do build como arquivos reais, nunca como `data:`. Em desenvolvimento, o mesmo CSP vai pelos cabeçalhos do
   servidor do Vite.
 - Links externos: `setWindowOpenHandler` e `will-navigate` bloqueiam a navegação e abrem
   com `shell.openExternal` (só `http` e `https`).
