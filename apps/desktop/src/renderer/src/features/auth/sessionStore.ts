@@ -38,6 +38,11 @@ export const sessionStore = {
   setAccessToken(accessToken: string) {
     set({ ...state, accessToken });
   },
+  /** Perfil atualizado (nome, foto) sem trocar de sessão. */
+  setUser(user: AuthUser) {
+    if (state.status !== 'authenticated') return;
+    set({ ...state, user });
+  },
   signOut(notice: string | null = null) {
     set({ status: 'anonymous', user: null, accessToken: null, notice });
   },

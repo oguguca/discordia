@@ -53,6 +53,14 @@ describe('createApiClient', () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
+  it('refresh() shares the in-flight refresh with 401 retries', async () => {
+    const { client, refresh } = setup();
+    const [token, body] = await Promise.all([client.refresh(), client.request('/a')]);
+    expect(token).toBe('new');
+    expect(body).toEqual({ ok: true });
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
   it('calls onUnauthorized when refresh fails', async () => {
     const { client, onUnauthorized } = setup({
       refresh: async () => {

@@ -64,6 +64,8 @@ export function createApiClient(deps: ApiClientDeps) {
   }
 
   return {
+    /** Novo access token pelo mesmo refresh compartilhado do caminho de 401 (ex.: o socket). */
+    refresh: refreshOnce,
     async request<T>(path: string, init: RequestInit = {}): Promise<T> {
       let res = await send(path, init, deps.getAccessToken());
       if (res.status === 401) {
