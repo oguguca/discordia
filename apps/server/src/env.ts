@@ -16,6 +16,7 @@ const envSchema = z.object({
         .filter(Boolean),
     ),
   PUBLIC_URL: z.string().url().default('http://localhost:4000'),
+  UPLOADS_DIR: z.string().min(1).default('uploads'),
   TRUST_PROXY: z
     .enum(['true', 'false'])
     .default('false')

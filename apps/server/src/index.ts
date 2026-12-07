@@ -2,18 +2,22 @@ import { createServer } from 'node:http';
 import { createApp } from './app';
 import { loadEnv } from './env';
 import { createPrisma } from './lib/prisma';
+import { attachRealtime } from './realtime';
 
 const env = loadEnv();
 const prisma = createPrisma(env);
-const app = createApp({ prisma, env });
-const server = createServer(app);
+// O handler HTTP é registrado antes do Socket.IO: ao se anexar, ele só repassa ao Express o que
+// não é `/socket.io/`. Registrado depois, o Express responderia também ao polling do Socket.IO.
+const server = createServer((req, res) => app(req, res));
+const realtime = attachRealtime(server, { prisma, env });
+const app = createApp({ prisma, env, realtime });
 
 server.listen(env.PORT, () => {
   console.log(`Discordia API ouvindo em http://localhost:${env.PORT}`);
 });
 
 async function shutdown() {
-  server.close();
+  await realtime.close();
   await prisma.$disconnect();
   process.exit(0);
 }

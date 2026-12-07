@@ -16,6 +16,9 @@ const api: DiscordiaApi = {
   shell: {
     openExternal: (url) => ipcRenderer.invoke(IpcChannel.shellOpenExternal, url),
   },
+  clipboard: {
+    writeText: (text) => ipcRenderer.invoke(IpcChannel.clipboardWriteText, text),
+  },
 };
 
 contextBridge.exposeInMainWorld('discordia', api);

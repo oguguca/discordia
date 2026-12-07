@@ -1,7 +1,7 @@
 import { loginInput, registerInput } from '@discordia/shared';
-import { type BrowserWindow, ipcMain, type IpcMainInvokeEvent, shell } from 'electron';
+import { type BrowserWindow, clipboard, ipcMain, type IpcMainInvokeEvent, shell } from 'electron';
 import type { z } from 'zod';
-import { type AppConfig, IpcChannel, type IpcResult } from '../common/ipc';
+import { type AppConfig, CLIPBOARD_MAX_LENGTH, IpcChannel, type IpcResult } from '../common/ipc';
 import { AuthError, type AuthClient } from './auth/authClient';
 import { normalizeApiUrl, saveConfig } from './config';
 import { isAppOrigin, isHttpUrl } from './origin';
@@ -91,5 +91,13 @@ export function registerIpc(deps: IpcDeps): void {
     assertTrusted(event);
     if (typeof url !== 'string' || !isHttpUrl(url)) throw new Error('URL inválida');
     await shell.openExternal(url);
+  });
+
+  ipcMain.handle(IpcChannel.clipboardWriteText, (event, text: unknown) => {
+    assertTrusted(event);
+    if (typeof text !== 'string' || text.length > CLIPBOARD_MAX_LENGTH) {
+      throw new Error('Texto inválido');
+    }
+    clipboard.writeText(text);
   });
 }

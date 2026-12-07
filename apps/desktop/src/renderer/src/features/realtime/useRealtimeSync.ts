@@ -1,0 +1,59 @@
+import type { MemberView } from '@discordia/shared';
+import { useQueryClient } from '@tanstack/react-query';
+import { qk } from '../../lib/queryClient';
+import { useSocketEvent } from '../../lib/socket';
+import { sessionStore } from '../auth/sessionStore';
+import { applyDeletedMessage, applyEditedMessage, applyNewMessage } from '../messages/queries';
+import { typingTracker } from '../messages/typing';
+import {
+  applyChannel,
+  applyServerSummary,
+  applyUser,
+  forgetChannel,
+  forgetServer,
+} from '../servers/queries';
+import { setPresence, upsertMember } from '../servers/serverCache';
+
+/** Aplica no cache cada evento que chega pelo socket. */
+export function useRealtimeSync(): void {
+  const client = useQueryClient();
+
+  useSocketEvent('presence:update', ({ userId, online }) => {
+    client.setQueriesData<MemberView[]>({ queryKey: ['members'] }, (list) =>
+      list ? setPresence(list, userId, online) : list,
+    );
+  });
+
+  useSocketEvent('member:joined', ({ serverId, member }) => {
+    client.setQueryData<MemberView[]>(qk.members(serverId), (list) =>
+      list ? upsertMember(list, member) : list,
+    );
+  });
+
+  useSocketEvent('user:updated', ({ user }) => {
+    applyUser(client, user);
+    const current = sessionStore.get().user;
+    // o evento traz o PublicUser (sem e-mail): mantém o resto do usuário da sessão
+    if (current?.id === user.id) sessionStore.setUser({ ...current, ...user });
+  });
+
+  useSocketEvent('server:updated', ({ server }) => applyServerSummary(client, server));
+  useSocketEvent('server:deleted', ({ serverId }) => forgetServer(client, serverId));
+
+  useSocketEvent('channel:created', ({ channel }) => applyChannel(client, channel));
+  useSocketEvent('channel:updated', ({ channel }) => applyChannel(client, channel));
+  useSocketEvent('channel:deleted', ({ serverId, channelId }) =>
+    forgetChannel(client, serverId, channelId),
+  );
+
+  useSocketEvent('message:created', ({ message }) => {
+    applyNewMessage(client, message);
+    typingTracker.remove(message.channelId, message.authorId);
+  });
+  useSocketEvent('message:updated', ({ message }) => applyEditedMessage(client, message));
+  useSocketEvent('message:deleted', ({ channelId, messageId }) =>
+    applyDeletedMessage(client, channelId, messageId),
+  );
+
+  useSocketEvent('typing', ({ channelId, userId }) => typingTracker.add(channelId, userId));
+}

@@ -37,7 +37,14 @@ export interface DiscordiaApi {
   shell: {
     openExternal(url: string): Promise<void>;
   };
+  clipboard: {
+    /** Pelo main: o `navigator.clipboard` depende de uma permissão que o app não libera. */
+    writeText(text: string): Promise<void>;
+  };
 }
+
+/** Maior texto aceito pelo `clipboard.writeText`. */
+export const CLIPBOARD_MAX_LENGTH = 2000;
 
 export const IpcChannel = {
   configGet: 'config:get',
@@ -48,4 +55,5 @@ export const IpcChannel = {
   authRefresh: 'auth:refresh',
   authLogout: 'auth:logout',
   shellOpenExternal: 'shell:open-external',
+  clipboardWriteText: 'clipboard:write-text',
 } as const;

@@ -17,9 +17,18 @@ function body(code: ErrorCode, message: string, details?: unknown): ApiErrorBody
   return { error: details === undefined ? { code, message } : { code, message, details } };
 }
 
+function isBodyParserError(err: unknown): err is Error & { type: string } {
+  return err instanceof Error && 'type' in err && typeof err.type === 'string';
+}
+
 export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   if (err instanceof HttpError) {
     res.status(err.status).json(body(err.code, err.message, err.details));
+    return;
+  }
+  // Corpo acima do limite do body-parser (na prática, o avatar de até 2 MB).
+  if (isBodyParserError(err) && err.type === 'entity.too.large') {
+    res.status(413).json(body('VALIDATION', 'Arquivo grande demais (máximo de 2 MB)'));
     return;
   }
   // JSON malformado no corpo da requisição (body-parser).

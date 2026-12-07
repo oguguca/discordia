@@ -1,13 +1,23 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router/dom';
+import { sessionStore } from './features/auth/sessionStore';
+import { queryClient } from './lib/queryClient';
+import { disconnectSocket } from './lib/socket';
 import { router } from './router';
 import '@fontsource-variable/bricolage-grotesque';
 import './index.css';
 
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } },
+// Ao sair (ou perder a sessão), nada do usuário anterior fica no cache nem no socket.
+let previousStatus = sessionStore.get().status;
+sessionStore.subscribe(() => {
+  const { status } = sessionStore.get();
+  if (status === 'anonymous' && previousStatus === 'authenticated') {
+    disconnectSocket();
+    queryClient.clear();
+  }
+  previousStatus = status;
 });
 
 const root = document.getElementById('root');
