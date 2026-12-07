@@ -14,19 +14,24 @@ const lk = vi.hoisted(() => {
     disposed = false;
     disposeGate: Promise<void> = Promise.resolve();
     remoteParticipants = new Map<string, never>();
+    handlers = new Map<string, () => void>();
+    attributes: Record<string, string>[] = [];
     localParticipant = {
       isMicrophoneEnabled: false,
       setMicrophoneEnabled: async (enabled: boolean) => {
         this.localParticipant.isMicrophoneEnabled = enabled;
       },
-      setAttributes: async () => {},
+      setAttributes: async (attrs: Record<string, string>) => {
+        this.attributes.push(attrs);
+      },
     };
 
     constructor() {
       rooms.push(this);
     }
 
-    on(): this {
+    on(event: string, handler: () => void): this {
+      this.handlers.set(event, handler);
       return this;
     }
 
@@ -155,5 +160,26 @@ describe('voiceSession.join while the old room is closing', () => {
     expect(voiceSession.get()).toMatchObject({ status: 'idle', channel: null, room: null });
     expect(tokenRequests()).toEqual(['/voice/x/token']);
     expect(liveRooms()).toEqual([]);
+  });
+});
+
+describe('voiceSession after the page reload and reconnects', () => {
+  it('reloads when the voice URL changed even if the join was overtaken', async () => {
+    vi.resetModules();
+    const { voiceSession } = await import('./voiceSession');
+    lk.request.mockImplementation(async () => ({ token: 'token', url: 'ws://novo:7880' }));
+    let finish: (value: { url: string; changed: boolean }) => void = () => {};
+    const sync = new Promise<{ url: string; changed: boolean }>((resolve) => {
+      finish = resolve;
+    });
+    window.discordia.config.syncVoiceUrl = () => sync;
+
+    const join = voiceSession.join(voiceChannel('x'));
+    await settle();
+    const leave = voiceSession.leave();
+    finish({ url: 'ws://novo:7880', changed: true });
+    await Promise.all([join, leave]);
+
+    expect(window.location.reload).toHaveBeenCalledOnce();
   });
 });

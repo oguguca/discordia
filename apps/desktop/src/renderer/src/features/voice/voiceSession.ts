@@ -201,11 +201,13 @@ async function join(channel: ChannelView): Promise<void> {
       // o servidor de voz mudou desde que a janela abriu: o main busca de novo e, se mudou
       // mesmo, a página recarrega com o CSP novo
       const { changed } = await window.discordia.config.syncVoiceUrl();
-      if (!isCurrent()) return;
+      // recarrega mesmo se a tentativa foi superada: o main já guardou a URL nova, e sem o
+      // reload o CSP da página continuaria com a antiga
       if (changed) {
         window.location.reload();
         return;
       }
+      if (!isCurrent()) return;
       throw new Error('URL do LiveKit fora do CSP');
     }
     if (!isCurrent()) return;
