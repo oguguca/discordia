@@ -5,6 +5,7 @@ import type { Env } from '../../env';
 import { Prisma, type User } from '../../generated/prisma/client';
 import { HttpError } from '../../http/errors';
 import type { PrismaClient } from '../../lib/prisma';
+import { toPublicUser } from '../users/publicUser';
 import { generateRefreshToken, hashToken, signAccessToken } from './tokens';
 
 const BCRYPT_COST = 12;
@@ -19,12 +20,7 @@ const INVALID_SESSION = 'Sessão inválida ou expirada';
 const DUMMY_HASH = bcrypt.hashSync('discordia-dummy-password', BCRYPT_COST);
 
 export function toAuthUser(user: User, env: Pick<Env, 'PUBLIC_URL'>): AuthUser {
-  return {
-    id: user.id,
-    email: user.email,
-    displayName: user.displayName,
-    avatarUrl: user.avatarPath ? `${env.PUBLIC_URL}/uploads/${user.avatarPath}` : null,
-  };
+  return { ...toPublicUser(user, env), email: user.email };
 }
 
 export function createAuthService(prisma: PrismaClient, env: Env) {

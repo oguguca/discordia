@@ -3,9 +3,14 @@ import express, { type Express } from 'express';
 import helmet from 'helmet';
 import type { Env } from './env';
 import { errorHandler, HttpError } from './http/errors';
+import { requireAuth } from './http/requireAuth';
 import type { PrismaClient } from './lib/prisma';
 import { authRoutes } from './modules/auth/auth.routes';
 import { createAuthService } from './modules/auth/auth.service';
+import { invitesRoutes } from './modules/invites/invites.routes';
+import { createInvitesService } from './modules/invites/invites.service';
+import { serversRoutes } from './modules/servers/servers.routes';
+import { createServersService } from './modules/servers/servers.service';
 import type { Realtime } from './realtime';
 
 export interface AppDeps {
@@ -14,7 +19,7 @@ export interface AppDeps {
   realtime: Realtime;
 }
 
-export function createApp({ prisma, env }: AppDeps): Express {
+export function createApp({ prisma, env, realtime }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
   if (env.TRUST_PROXY) app.set('trust proxy', 1);
@@ -28,6 +33,12 @@ export function createApp({ prisma, env }: AppDeps): Express {
   });
 
   app.use('/auth', authRoutes(createAuthService(prisma, env), env));
+
+  const authenticated = requireAuth(env);
+  const servers = createServersService(prisma, env, realtime);
+  const invites = createInvitesService(prisma, env, realtime);
+  app.use('/servers', authenticated, serversRoutes(servers, invites));
+  app.use('/invites', authenticated, invitesRoutes(invites));
 
   app.use(() => {
     throw new HttpError(404, 'NOT_FOUND', 'Rota não encontrada');

@@ -32,3 +32,11 @@ export function createFakeRealtime() {
   };
   return realtime;
 }
+
+/** Esvazia os registros entre um teste e outro. */
+export function resetFakeRealtime(realtime: ReturnType<typeof createFakeRealtime>) {
+  realtime.emitted.length = 0;
+  realtime.joined.length = 0;
+  realtime.closed.length = 0;
+  realtime.online.clear();
+}

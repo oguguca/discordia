@@ -1,4 +1,4 @@
-import type { AuthUser } from '@discordia/shared';
+import type { AuthUser, ServerDetail } from '@discordia/shared';
 import type { Express } from 'express';
 import request from 'supertest';
 import { createApp } from '../src/app';
@@ -44,4 +44,22 @@ export async function signUp(
     throw new Error(`signUp(${displayName}) falhou: ${res.status} ${JSON.stringify(res.body)}`);
   }
   return { user: res.body.user, token: res.body.accessToken };
+}
+
+export function bearer(token: string) {
+  return { Authorization: `Bearer ${token}` };
+}
+
+/** Cria um servidor pela API (o dono ganha os canais padrão). */
+export async function createServerAs(app: Express, token: string, name = 'Amigos') {
+  const res = await request(app).post('/servers').set(bearer(token)).send({ name });
+  if (res.status !== 201) {
+    throw new Error(`createServerAs falhou: ${res.status} ${JSON.stringify(res.body)}`);
+  }
+  return res.body as ServerDetail;
+}
+
+/** Põe o usuário no servidor como MEMBER direto no banco. */
+export async function addMember(prisma: TestPrisma, serverId: string, userId: string) {
+  await prisma.member.create({ data: { serverId, userId } });
 }
