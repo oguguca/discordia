@@ -4,13 +4,13 @@ import { useSyncExternalStore } from 'react';
 import { api } from '../../lib/api';
 import { errorMessage } from '../../lib/apiClient';
 import { loadDevicePrefs, saveDevicePrefs } from './devicePrefs';
+import { createVoiceProcessor } from './noiseFilter';
 import {
-  createVoiceProcessor,
   loadNoiseSettings,
   type NoiseSettings,
   processorName,
   saveNoiseSettings,
-} from './noiseFilter';
+} from './noiseSettings';
 import {
   initialControls,
   toggleDeafen as nextDeafen,
@@ -30,7 +30,7 @@ export interface VoiceSessionState {
   micAvailable: boolean;
   /** Aviso para mostrar ao usuário. */
   notice: string | null;
-  /** SPIKE: supressão de ruído e sensibilidade de entrada. */
+  /** Supressão de ruído e sensibilidade de entrada. */
   noise: NoiseSettings;
 }
 
@@ -50,7 +50,7 @@ const idleState: VoiceSessionState = {
   controls: initialControls,
   micAvailable: true,
   notice: null,
-  noise: loadNoiseSettings(),
+  noise: loadNoiseSettings(localStorage),
 };
 
 let state = idleState;
@@ -129,7 +129,7 @@ async function isLivekitUrlAllowed(url: string): Promise<boolean> {
 
 let filterWork: Promise<void> = Promise.resolve();
 
-/** SPIKE: aplica `state.noise` na faixa do microfone (processador + filtro do Chromium). */
+/** Aplica `state.noise` na faixa do microfone (processador + filtro do Chromium). */
 function applyNoiseFilter(room: Room): Promise<void> {
   filterWork = filterWork.then(async () => {
     if (state.room !== room) return;
@@ -143,16 +143,19 @@ function applyNoiseFilter(room: Room): Promise<void> {
       if (track.mediaStreamTrack.getSettings().noiseSuppression !== browserNs) {
         await track.applyConstraints({ noiseSuppression: browserNs });
       }
-    } catch (err) {
-      console.warn('[spike] applyConstraints noiseSuppression failed', err);
+    } catch {
+      // sem o ajuste o microfone segue como está
     }
+    if (wanted === current) return;
     try {
-      if (wanted === current) return;
       if (wanted) await track.setProcessor(createVoiceProcessor(state.noise));
       else await track.stopProcessor();
-      console.info('[spike] voice processor', wanted ?? 'off', 'browserNs', browserNs);
     } catch (err) {
-      console.error('[spike] voice processor failed', err);
+      console.error('Falha ao aplicar a supressão de ruído', err);
+      // sem o processador, o filtro do navegador volta a ser a única proteção
+      if (wanted && !track.getProcessor()) {
+        await track.applyConstraints({ noiseSuppression: true }).catch(() => {});
+      }
     }
   });
   return filterWork;
@@ -160,7 +163,7 @@ function applyNoiseFilter(room: Room): Promise<void> {
 
 function updateNoise(patch: Partial<NoiseSettings>): void {
   const noise = { ...state.noise, ...patch };
-  saveNoiseSettings(noise);
+  saveNoiseSettings(localStorage, noise);
   set({ noise });
   // o slider dispara a cada passo: só recria o processador quando para de mexer
   clearTimeout(noiseTimer);
@@ -222,6 +225,7 @@ function releaseCall(): Room | null {
  */
 async function leave(notice: string | null = null): Promise<void> {
   attempt++;
+  clearTimeout(noiseTimer);
   const room = releaseCall();
   set({ ...idleState, notice, noise: state.noise });
   await room?.dispose();
@@ -286,7 +290,7 @@ async function join(channel: ChannelView): Promise<void> {
         deviceId: prefs.inputId ?? undefined,
       },
       audioOutput: { deviceId: prefs.outputId ?? undefined },
-      // SPIKE: 64 kbps (o padrão do LiveKit é menor) e RED contra perda de pacote
+      // 64 kbps (o padrão do LiveKit é menor) e RED contra perda de pacote
       publishDefaults: { audioPreset: { maxBitrate: 64_000 }, red: true, dtx: true },
     });
     activeRoom = room;

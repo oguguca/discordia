@@ -1,5 +1,5 @@
-// SPIKE (descartável): supressão de ruído (RNNoise ou GTCRN) + porta de ruído (sensibilidade de
-// entrada) como um processador do LiveKit na faixa do microfone.
+// Supressão de ruído (RNNoise ou GTCRN) e porta de ruído (sensibilidade de entrada) como um
+// processador do LiveKit na faixa do microfone.
 import {
   GtcrnWorkletNode,
   loadGtcrn,
@@ -14,39 +14,7 @@ import rnnoiseWorkletUrl from '@sapphi-red/web-noise-suppressor/rnnoiseWorklet.j
 import rnnoiseWasmUrl from '@sapphi-red/web-noise-suppressor/rnnoise.wasm?url';
 import rnnoiseSimdUrl from '@sapphi-red/web-noise-suppressor/rnnoise_simd.wasm?url';
 import type { AudioProcessorOptions, Track, TrackProcessor } from 'livekit-client';
-
-export type NoiseModel = 'rnnoise' | 'gtcrn';
-
-export interface NoiseSettings {
-  /** Supressão de ruído ligada (o botão do painel). */
-  enabled: boolean;
-  model: NoiseModel;
-  /** Sensibilidade de entrada em dB; null = porta desligada. */
-  gateDb: number | null;
-}
-
-const STORAGE_KEY = 'discordia.noiseSettings';
-const DEFAULTS: NoiseSettings = { enabled: true, model: 'gtcrn', gateDb: -50 };
-
-export function loadNoiseSettings(): NoiseSettings {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? { ...DEFAULTS, ...(JSON.parse(raw) as Partial<NoiseSettings>) } : DEFAULTS;
-  } catch {
-    return DEFAULTS;
-  }
-}
-
-export function saveNoiseSettings(settings: NoiseSettings): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-}
-
-/** Nome do processador: muda sempre que a configuração muda, para o app saber se recria. */
-export function processorName(settings: NoiseSettings): string | null {
-  const model = settings.enabled ? settings.model : null;
-  if (!model && settings.gateDb === null) return null;
-  return `voice:${model ?? 'none'}:${settings.gateDb ?? 'nogate'}`;
-}
+import { type NoiseModel, type NoiseSettings, processorName } from './noiseSettings';
 
 const wasm = new Map<NoiseModel, Promise<ArrayBuffer>>();
 function loadWasm(model: NoiseModel): Promise<ArrayBuffer> {
@@ -57,6 +25,8 @@ function loadWasm(model: NoiseModel): Promise<ArrayBuffer> {
         ? loadRnnoise({ url: rnnoiseWasmUrl, simdUrl: rnnoiseSimdUrl })
         : loadGtcrn({ url: gtcrnWasmUrl });
     wasm.set(model, promise);
+    // uma falha não fica guardada: a próxima tentativa baixa de novo
+    promise.catch(() => wasm.delete(model));
   }
   return promise;
 }
@@ -79,36 +49,14 @@ export function createVoiceProcessor(
   const processor: TrackProcessor<Track.Kind.Audio, AudioProcessorOptions> = {
     name: processorName(settings) ?? 'voice:none',
     processedTrack: undefined,
-    async init({ track, audioContext: ctx }) {
-      if (ctx.state !== 'running') await ctx.resume();
-      console.info('[spike] voice processor', processor.name, 'sampleRate', ctx.sampleRate);
-      let last: AudioNode = ctx.createMediaStreamSource(new MediaStream([track]));
-      nodes.push(last);
-      if (model) {
-        const wasmBinary = await loadWasm(model);
-        await addModule(ctx, model === 'rnnoise' ? rnnoiseWorkletUrl : gtcrnWorkletUrl);
-        const node =
-          model === 'rnnoise'
-            ? new RnnoiseWorkletNode(ctx, { wasmBinary, maxChannels: 1 })
-            : new GtcrnWorkletNode(ctx, { wasmBinary, maxChannels: 1 });
-        last = last.connect(node);
-        nodes.push(node);
+    async init(opts) {
+      try {
+        await build(opts);
+      } catch (err) {
+        // o LiveKit não destrói um processador cujo `init` falhou
+        await processor.destroy();
+        throw err;
       }
-      if (settings.gateDb !== null) {
-        await addModule(ctx, gateWorkletUrl);
-        const gate = new NoiseGateWorkletNode(ctx, {
-          openThreshold: settings.gateDb,
-          closeThreshold: settings.gateDb - 6,
-          holdMs: 300,
-          maxChannels: 1,
-        });
-        last = last.connect(gate);
-        nodes.push(gate);
-      }
-      const destination = ctx.createMediaStreamDestination();
-      last.connect(destination);
-      nodes.push(destination);
-      processor.processedTrack = destination.stream.getAudioTracks()[0];
     },
     async restart(opts) {
       await processor.destroy();
@@ -124,5 +72,37 @@ export function createVoiceProcessor(
       processor.processedTrack = undefined;
     },
   };
+
+  async function build({ track, audioContext: ctx }: AudioProcessorOptions): Promise<void> {
+    if (ctx.state !== 'running') await ctx.resume();
+    let last: AudioNode = ctx.createMediaStreamSource(new MediaStream([track]));
+    nodes.push(last);
+    if (model) {
+      const wasmBinary = await loadWasm(model);
+      await addModule(ctx, model === 'rnnoise' ? rnnoiseWorkletUrl : gtcrnWorkletUrl);
+      const node =
+        model === 'rnnoise'
+          ? new RnnoiseWorkletNode(ctx, { wasmBinary, maxChannels: 1 })
+          : new GtcrnWorkletNode(ctx, { wasmBinary, maxChannels: 1 });
+      last = last.connect(node);
+      nodes.push(node);
+    }
+    if (settings.gateDb !== null) {
+      await addModule(ctx, gateWorkletUrl);
+      const gate = new NoiseGateWorkletNode(ctx, {
+        openThreshold: settings.gateDb,
+        closeThreshold: settings.gateDb - 6,
+        holdMs: 300,
+        maxChannels: 1,
+      });
+      last = last.connect(gate);
+      nodes.push(gate);
+    }
+    const destination = ctx.createMediaStreamDestination();
+    last.connect(destination);
+    nodes.push(destination);
+    processor.processedTrack = destination.stream.getAudioTracks()[0];
+  }
+
   return processor;
 }
