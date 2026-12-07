@@ -10,4 +10,5 @@ export const qk = {
   server: (id: string) => ['server', id] as const,
   members: (serverId: string) => ['members', serverId] as const,
   messages: (channelId: string) => ['messages', channelId] as const,
+  voice: (serverId: string) => ['voice', serverId] as const,
 };
