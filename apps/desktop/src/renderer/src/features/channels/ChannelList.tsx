@@ -16,6 +16,8 @@ import { useSession } from '../auth/sessionStore';
 import { InviteDialog } from '../servers/InviteDialog';
 import { useDeleteChannel, useServer } from '../servers/queries';
 import { ServerSettingsDialog } from '../servers/ServerSettingsDialog';
+import { VoiceParticipants } from '../voice/VoiceParticipants';
+import { useVoiceSession, voiceSession } from '../voice/voiceSession';
 import { ChannelDialog, type ChannelDialogMode } from './ChannelDialog';
 
 interface MenuState {
@@ -30,6 +32,7 @@ interface MenuState {
 export function ChannelList({ serverId }: { serverId: string }) {
   const server = useServer(serverId);
   const { user } = useSession();
+  const voice = useVoiceSession();
   const deleteChannel = useDeleteChannel();
   const [serverDialog, setServerDialog] = useState<'invite' | 'settings' | null>(null);
   const [channelDialog, setChannelDialog] = useState<ChannelDialogMode | null>(null);
@@ -128,7 +131,10 @@ export function ChannelList({ serverId }: { serverId: string }) {
                   channel={c}
                   menuOpen={menu?.channel.id === c.id}
                   onMenu={isOwner ? openMenu : undefined}
-                />
+                  inVoice={voice.channel?.id === c.id}
+                >
+                  {c.type === 'VOICE' && <VoiceParticipants channel={c} />}
+                </ChannelRow>
               ))}
           </ChannelSection>
         ))}
@@ -212,11 +218,17 @@ function ChannelRow({
   channel,
   menuOpen,
   onMenu,
+  inVoice,
+  children,
 }: {
   channel: ChannelView;
   menuOpen: boolean;
   /** Só para o dono: abre o menu de renomear e apagar. */
   onMenu?: (channel: ChannelView, x: number, y: number, trigger: HTMLElement) => void;
+  /** O canal de voz em que o usuário está agora. */
+  inVoice: boolean;
+  /** Abaixo da linha (quem está no canal de voz). */
+  children?: ReactNode;
 }) {
   const Icon = channel.type === 'TEXT' ? Hash : Volume2;
   const padForMenu = onMenu ? 'pr-8' : '';
@@ -234,49 +246,57 @@ function ChannelRow({
   );
 
   return (
-    <li className="group relative">
-      {channel.type === 'TEXT' ? (
-        <NavLink
-          to={`/servers/${channel.serverId}/channels/${channel.id}`}
-          onContextMenu={onContextMenu}
-          className={({ isActive }) =>
-            `${rowBase} ${padForMenu} ${
-              isActive
+    <li>
+      <div className="group relative">
+        {channel.type === 'TEXT' ? (
+          <NavLink
+            to={`/servers/${channel.serverId}/channels/${channel.id}`}
+            onContextMenu={onContextMenu}
+            className={({ isActive }) =>
+              `${rowBase} ${padForMenu} ${
+                isActive
+                  ? 'bg-night-700 font-medium text-chalk-100'
+                  : 'text-chalk-300 hover:bg-night-800 hover:text-chalk-100'
+              }`
+            }
+          >
+            {label}
+          </NavLink>
+        ) : (
+          // clicar entra no canal sem mudar de rota: a conversa aberta continua na tela
+          <button
+            type="button"
+            aria-label={`Entrar no canal de voz ${channel.name}`}
+            aria-current={inVoice ? 'true' : undefined}
+            onClick={() => void voiceSession.join(channel)}
+            onContextMenu={onContextMenu}
+            className={`${rowBase} ${padForMenu} ${
+              inVoice
                 ? 'bg-night-700 font-medium text-chalk-100'
                 : 'text-chalk-300 hover:bg-night-800 hover:text-chalk-100'
-            }`
-          }
-        >
-          {label}
-        </NavLink>
-      ) : (
-        // voz chega no Plano 3: aparece na lista, mas ainda não faz nada
-        <button
-          type="button"
-          aria-disabled="true"
-          title="Os canais de voz chegam em breve"
-          onContextMenu={onContextMenu}
-          className={`${rowBase} ${padForMenu} cursor-default text-chalk-500`}
-        >
-          {label}
-        </button>
-      )}
-      {onMenu && (
-        <button
-          type="button"
-          aria-label={`Opções do canal ${channel.name}`}
-          title="Opções do canal"
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          onClick={(e) => {
-            const rect = e.currentTarget.getBoundingClientRect();
-            onMenu(channel, rect.left, rect.bottom + 4, e.currentTarget);
-          }}
-          className={`absolute top-1/2 right-1 grid size-6 -translate-y-1/2 place-items-center rounded text-chalk-300 group-hover:opacity-100 hover:text-chalk-100 focus-visible:opacity-100 ${menuOpen ? 'opacity-100' : 'opacity-0'}`}
-        >
-          <MoreHorizontal size={16} aria-hidden />
-        </button>
-      )}
+            }`}
+          >
+            {label}
+          </button>
+        )}
+        {onMenu && (
+          <button
+            type="button"
+            aria-label={`Opções do canal ${channel.name}`}
+            title="Opções do canal"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              onMenu(channel, rect.left, rect.bottom + 4, e.currentTarget);
+            }}
+            className={`absolute top-1/2 right-1 grid size-6 -translate-y-1/2 place-items-center rounded text-chalk-300 group-hover:opacity-100 hover:text-chalk-100 focus-visible:opacity-100 ${menuOpen ? 'opacity-100' : 'opacity-0'}`}
+          >
+            <MoreHorizontal size={16} aria-hidden />
+          </button>
+        )}
+      </div>
+      {children}
     </li>
   );
 }
