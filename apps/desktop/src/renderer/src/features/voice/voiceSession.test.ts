@@ -18,13 +18,12 @@ const lk = vi.hoisted(() => {
     attributes: Record<string, string>[] = [];
     micTrack = {
       processor: undefined as { name: string } | undefined,
-      noiseSuppression: false,
-      mediaStreamTrack: {
-        getSettings: () => ({ noiseSuppression: this.micTrack.noiseSuppression }),
-      },
+      isMuted: false,
+      constraints: { noiseSuppression: false } as { noiseSuppression?: boolean },
       applyConstraints: vi.fn(async (c: { noiseSuppression: boolean }) => {
-        this.micTrack.noiseSuppression = c.noiseSuppression;
+        this.micTrack.constraints = { ...this.micTrack.constraints, ...c };
       }),
+      restartTrack: vi.fn(async () => {}),
       getProcessor: () => this.micTrack.processor,
       setProcessor: vi.fn(async (processor: { name: string }) => {
         this.micTrack.processor = processor;
@@ -32,6 +31,9 @@ const lk = vi.hoisted(() => {
       stopProcessor: vi.fn(async () => {
         this.micTrack.processor = undefined;
       }),
+    };
+    options: { audioCaptureDefaults: { noiseSuppression?: boolean } } = {
+      audioCaptureDefaults: {},
     };
     localParticipant = {
       isMicrophoneEnabled: false,
@@ -82,9 +84,12 @@ vi.mock('livekit-client', () => ({
 vi.mock('./noiseFilter', async () => {
   const { processorName } = await import('./noiseSettings');
   return {
-    createVoiceProcessor: (settings: Parameters<typeof processorName>[0]) => ({
-      name: processorName(settings),
-    }),
+    createVoiceProcessor: vi.fn(
+      (settings: Parameters<typeof processorName>[0], onFailure?: () => void) => ({
+        name: processorName(settings),
+        onFailure,
+      }),
+    ),
   };
 });
 
@@ -265,11 +270,16 @@ describe('voiceSession noise filter', () => {
     expect(roomX.micTrack.stopProcessor).toHaveBeenCalledOnce();
     expect(roomX.micTrack.processor).toBeUndefined();
     expect(roomX.micTrack.applyConstraints).toHaveBeenCalledWith({ noiseSuppression: true });
+    // o Chromium só relê a opção ao reabrir o microfone
+    expect(roomX.micTrack.restartTrack).toHaveBeenCalledOnce();
+    expect(roomX.options.audioCaptureDefaults.noiseSuppression).toBe(true);
 
     voiceSession.toggleNoiseFilter();
     await vi.advanceTimersByTimeAsync(250);
     expect(roomX.micTrack.setProcessor).toHaveBeenCalledTimes(3);
     expect(roomX.micTrack.applyConstraints).toHaveBeenLastCalledWith({ noiseSuppression: false });
+    expect(roomX.micTrack.restartTrack).toHaveBeenCalledTimes(2);
+    expect(roomX.options.audioCaptureDefaults.noiseSuppression).toBe(false);
   });
 
   it('applies only the last change of a burst', async () => {
@@ -283,6 +293,66 @@ describe('voiceSession noise filter', () => {
     expect(roomX.micTrack.setProcessor).toHaveBeenCalledOnce();
   });
 
+  it('does not reopen the mic for a muted track: it reopens when unmuted', async () => {
+    const { voiceSession, roomX } = await setup();
+    roomX.micTrack.isMuted = true;
+    vi.useFakeTimers();
+
+    voiceSession.updateNoise({ enabled: false });
+    await vi.advanceTimersByTimeAsync(250);
+
+    expect(roomX.micTrack.applyConstraints).toHaveBeenCalledWith({ noiseSuppression: true });
+    expect(roomX.micTrack.restartTrack).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the Chromium filter when the processor cannot be set', async () => {
+    const { roomX } = await setup();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    roomX.micTrack.setProcessor.mockRejectedValueOnce(new Error('wasm'));
+
+    roomX.handlers.get('localTrackPublished')?.();
+    await settle();
+
+    expect(error).toHaveBeenCalled();
+    expect(roomX.micTrack.processor).toBeUndefined();
+    expect(roomX.micTrack.constraints.noiseSuppression).toBe(true);
+    expect(roomX.micTrack.restartTrack).toHaveBeenCalledOnce();
+    error.mockRestore();
+  });
+
+  it('stays quiet when the processor fails after the call ended', async () => {
+    const { voiceSession, roomX } = await setup();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let fail: (err: Error) => void = () => {};
+    roomX.micTrack.setProcessor.mockImplementationOnce(
+      () => new Promise<void>((_, reject) => (fail = reject)),
+    );
+
+    roomX.handlers.get('localTrackPublished')?.();
+    await settle();
+    await voiceSession.leave();
+    fail(new Error('wasm'));
+    await settle();
+
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  it('rebuilds a processor that reported a failed restart', async () => {
+    const { roomX } = await setup();
+    roomX.handlers.get('localTrackPublished')?.();
+    await settle();
+    const processor = roomX.micTrack.processor as { name: string; onFailure: () => void };
+
+    // o LiveKit reiniciou a faixa e a reconstrução falhou
+    processor.name = 'voice:failed';
+    processor.onFailure();
+    await settle();
+
+    expect(roomX.micTrack.setProcessor).toHaveBeenCalledTimes(2);
+    expect(roomX.micTrack.processor).not.toBe(processor);
+  });
+
   it('drops the pending change when leaving the call', async () => {
     const { voiceSession, roomX } = await setup();
     vi.useFakeTimers();
@@ -293,5 +363,28 @@ describe('voiceSession noise filter', () => {
 
     expect(roomX.micTrack.setProcessor).not.toHaveBeenCalled();
     expect(voiceSession.get().noise.gateDb).toBe(-30);
+  });
+
+  it('does not apply the old pending change to the next room', async () => {
+    const { voiceSession, roomX } = await setup();
+    vi.useFakeTimers();
+
+    voiceSession.updateNoise({ gateDb: -30 });
+    await voiceSession.join(voiceChannel('y'));
+    const roomY = lk.rooms[1];
+    if (!roomY) throw new Error('sala de y não criada');
+    await vi.advanceTimersByTimeAsync(250);
+
+    expect(roomX.micTrack.setProcessor).not.toHaveBeenCalled();
+    expect(roomY.micTrack.setProcessor).not.toHaveBeenCalled();
+    expect(voiceSession.get().noise.gateDb).toBe(-30);
+  });
+
+  it('remembers the last gate value while the gate is off', async () => {
+    const { voiceSession } = await setup();
+    voiceSession.updateNoise({ gateDb: -35 });
+    voiceSession.updateNoise({ gateDb: null });
+
+    expect(voiceSession.get().noise).toMatchObject({ gateDb: null, lastGateDb: -35 });
   });
 });

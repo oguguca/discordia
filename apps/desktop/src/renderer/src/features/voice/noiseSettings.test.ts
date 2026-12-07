@@ -17,12 +17,18 @@ describe('loadNoiseSettings', () => {
       enabled: true,
       model: 'gtcrn',
       gateDb: -50,
+      lastGateDb: -50,
     });
   });
 
   it('round-trips valid settings through the saver', () => {
     const saved: Record<string, string> = {};
-    const settings: NoiseSettings = { enabled: false, model: 'rnnoise', gateDb: -35 };
+    const settings: NoiseSettings = {
+      enabled: false,
+      model: 'rnnoise',
+      gateDb: -35,
+      lastGateDb: -35,
+    };
     saveNoiseSettings({ setItem: (k, v) => (saved[k] = v) }, settings);
     expect(loadNoiseSettings({ getItem: (k) => saved[k] ?? null })).toEqual(settings);
   });
@@ -54,7 +60,14 @@ describe('loadNoiseSettings', () => {
       enabled: false,
       model: 'gtcrn',
       gateDb: -20,
+      lastGateDb: -50,
     });
+  });
+
+  it('keeps a valid lastGateDb and rejects an invalid one', () => {
+    expect(loadRaw({ gateDb: null, lastGateDb: -30 }).lastGateDb).toBe(-30);
+    expect(loadRaw({ lastGateDb: null }).lastGateDb).toBe(-50);
+    expect(loadRaw({ lastGateDb: -90 }).lastGateDb).toBe(-50);
   });
 
   it.each([['{broken'], ['null'], ['[]'], ['"text"'], ['42']])(
@@ -85,7 +98,7 @@ describe('loadNoiseSettings', () => {
 });
 
 describe('processorName', () => {
-  const base: NoiseSettings = { enabled: true, model: 'gtcrn', gateDb: -50 };
+  const base: NoiseSettings = { enabled: true, model: 'gtcrn', gateDb: -50, lastGateDb: -50 };
 
   it('is null when both the model and the gate are off', () => {
     expect(processorName({ ...base, enabled: false, gateDb: null })).toBeNull();
