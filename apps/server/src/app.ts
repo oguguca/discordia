@@ -6,10 +6,12 @@ import { errorHandler, HttpError } from './http/errors';
 import type { PrismaClient } from './lib/prisma';
 import { authRoutes } from './modules/auth/auth.routes';
 import { createAuthService } from './modules/auth/auth.service';
+import type { Realtime } from './realtime';
 
 export interface AppDeps {
   prisma: PrismaClient;
   env: Env;
+  realtime: Realtime;
 }
 
 export function createApp({ prisma, env }: AppDeps): Express {
