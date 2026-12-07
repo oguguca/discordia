@@ -6,7 +6,7 @@ import { Dialog } from '../../components/Dialog';
 import { Field } from '../../components/Field';
 import { acceleratorFromKey, formatAccelerator } from './accelerator';
 import { loadDevicePrefs } from './devicePrefs';
-import { DEFAULT_GATE_DB, GATE_MAX_DB, GATE_MIN_DB, type NoiseModel } from './noiseSettings';
+import { GATE_MAX_DB, GATE_MIN_DB, type NoiseModel } from './noiseSettings';
 import { useVoiceSession, voiceSession } from './voiceSession';
 
 const CONFIG_KEY = ['config'] as const;
@@ -223,7 +223,7 @@ function NoiseControls() {
               type="checkbox"
               checked={gateOn}
               onChange={(e) =>
-                voiceSession.updateNoise({ gateDb: e.target.checked ? DEFAULT_GATE_DB : null })
+                voiceSession.updateNoise({ gateDb: e.target.checked ? noise.lastGateDb : null })
               }
             />
             Ligada
@@ -236,8 +236,8 @@ function NoiseControls() {
           max={GATE_MAX_DB}
           step={1}
           disabled={!gateOn}
-          aria-valuetext={`${noise.gateDb ?? DEFAULT_GATE_DB} dB`}
-          value={noise.gateDb ?? DEFAULT_GATE_DB}
+          aria-valuetext={`${noise.gateDb ?? noise.lastGateDb} dB`}
+          value={noise.gateDb ?? noise.lastGateDb}
           onChange={(e) => voiceSession.updateNoise({ gateDb: Number(e.target.value) })}
           className="mt-2 w-full disabled:opacity-50"
         />
@@ -245,6 +245,9 @@ function NoiseControls() {
           {gateOn
             ? `${noise.gateDb} dB: sons abaixo disso não são enviados. Aumente até o ruído de fundo parar de passar.`
             : 'Desligada: tudo que o microfone capta é enviado.'}
+        </p>
+        <p className="mt-1 text-xs text-chalk-500">
+          Funciona separada do botão de supressão de ruído do painel.
         </p>
       </div>
     </div>

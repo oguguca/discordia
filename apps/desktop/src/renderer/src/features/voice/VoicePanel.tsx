@@ -81,7 +81,7 @@ export function VoicePanel({ channel }: { channel: NonNullable<VoiceSessionState
           title={noiseFilter ? 'Supressão de ruído: ligada' : 'Supressão de ruído: desligada'}
           aria-pressed={noiseFilter}
           onClick={voiceSession.toggleNoiseFilter}
-          className={noiseFilter ? toggled : ''}
+          className={noiseFilter ? 'text-mint-400 hover:text-mint-400' : ''}
         >
           <AudioLines size={18} aria-hidden />
         </IconButton>
