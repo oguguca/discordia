@@ -1,4 +1,4 @@
-import { loginInput, registerInput } from '@discordia/shared';
+import { isMuteAccelerator, loginInput, registerInput } from '@discordia/shared';
 import { type BrowserWindow, clipboard, ipcMain, type IpcMainInvokeEvent, shell } from 'electron';
 import type { z } from 'zod';
 import { type AppConfig, CLIPBOARD_MAX_LENGTH, IpcChannel, type IpcResult } from '../common/ipc';
@@ -18,9 +18,6 @@ interface IpcDeps {
   syncVoiceUrl(): Promise<{ url: string | null; changed: boolean }>;
 }
 
-/** Maior accelerator aceito (os do app têm uns 30 caracteres). */
-const ACCELERATOR_MAX_LENGTH = 64;
-
 /** Só aceita chamadas vindas das páginas do próprio app. */
 function assertTrusted(event: IpcMainInvokeEvent): void {
   if (!isAppOrigin(event.senderFrame?.url)) {
@@ -35,10 +32,16 @@ async function toResult<T>(work: () => Promise<T>): Promise<IpcResult<T>> {
     if (err instanceof AuthError) {
       return { ok: false, error: { code: err.code, message: err.message } };
     }
+    if (err instanceof ValidationError) {
+      return { ok: false, error: { code: 'VALIDATION', message: err.message } };
+    }
     console.error(err);
     return { ok: false, error: { code: 'INTERNAL', message: 'Erro inesperado' } };
   }
 }
+
+/** Entrada rejeitada que não tem a ver com autenticação. */
+class ValidationError extends Error {}
 
 /** O renderer não é confiável: valida a entrada aqui também. */
 function validated<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
@@ -127,15 +130,11 @@ export function registerIpc(deps: IpcDeps): void {
   ipcMain.handle(IpcChannel.voiceSetMuteShortcut, (event, accelerator: unknown) => {
     assertTrusted(event);
     return toResult(async () => {
-      if (
-        typeof accelerator !== 'string' ||
-        accelerator.length === 0 ||
-        accelerator.length > ACCELERATOR_MAX_LENGTH
-      ) {
-        throw new AuthError('VALIDATION', 'Atalho inválido');
+      if (typeof accelerator !== 'string' || !isMuteAccelerator(accelerator)) {
+        throw new ValidationError('Atalho inválido');
       }
       const result = deps.muteShortcut.change(accelerator);
-      if (!result.ok) throw new AuthError('VALIDATION', result.message);
+      if (!result.ok) throw new ValidationError(result.message);
       // só grava quando o atalho novo foi aceito
       const config = { ...deps.getConfig(), muteShortcut: accelerator };
       saveConfig(deps.userDataDir, config);

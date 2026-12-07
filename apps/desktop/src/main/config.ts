@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DEFAULT_MUTE_SHORTCUT } from '@discordia/shared';
+import { DEFAULT_MUTE_SHORTCUT, isMuteAccelerator } from '@discordia/shared';
 import type { AppConfig } from '../common/ipc';
 
 const FILE_NAME = 'config.json';
@@ -55,7 +55,7 @@ export function loadConfig(dir: string, defaults: Pick<AppConfig, 'apiUrl'>): Ap
     apiUrl: readApiUrl(raw, defaults.apiUrl),
     livekitUrl: parseLivekitUrl(raw['livekitUrl']),
     muteShortcut:
-      typeof muteShortcut === 'string' && muteShortcut.trim() !== ''
+      typeof muteShortcut === 'string' && isMuteAccelerator(muteShortcut)
         ? muteShortcut
         : DEFAULT_MUTE_SHORTCUT,
   };

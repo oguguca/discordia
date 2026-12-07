@@ -27,6 +27,18 @@ export type VoiceChannelState = z.infer<typeof voiceChannelState>;
 
 /** Atalho global padrão para silenciar o microfone. */
 export const DEFAULT_MUTE_SHORTCUT = 'CommandOrControl+Shift+M';
+
+/**
+ * Formato dos atalhos que o app gera (Ctrl ou Alt obrigatório, Shift opcional, tecla é letra,
+ * número ou F1 a F24), na mesma ordem de modificadores do renderer.
+ */
+const MUTE_ACCELERATOR =
+  /^(?=CommandOrControl\+|Alt\+)(?:CommandOrControl\+)?(?:Alt\+)?(?:Shift\+)?(?:[A-Z0-9]|F(?:[1-9]|1[0-9]|2[0-4]))$/;
+
+export function isMuteAccelerator(value: string): boolean {
+  return MUTE_ACCELERATOR.test(value);
+}
+
 /** Atributo do participante LiveKit que indica áudio ensurdecido. */
 export const DEAFENED_ATTRIBUTE = 'deafened';
 /** Intervalo de ressincronização dos participantes de voz. */

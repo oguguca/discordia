@@ -55,6 +55,12 @@ describe('loadConfig', () => {
     });
   });
 
+  it('falls back to the default when the saved muteShortcut is not a valid accelerator', () => {
+    const dir = tempDir();
+    write(dir, { apiUrl: 'https://api.exemplo.com', muteShortcut: 'Enter' });
+    expect(loadConfig(dir, defaults).muteShortcut).toBe(DEFAULT_MUTE_SHORTCUT);
+  });
+
   it('drops a livekitUrl that is not ws or wss', () => {
     const dir = tempDir();
     write(dir, { apiUrl: 'https://api.exemplo.com', livekitUrl: 'https://voz.exemplo.com' });
