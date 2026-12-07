@@ -58,14 +58,14 @@ export function createApp({ prisma, env, realtime, voice }: AppDeps): Express {
 
   // Daqui para baixo, tudo exige login.
   app.use(['/servers', '/invites', '/users', '/channels', '/messages'], requireAuth(env));
-  const servers = createServersService(prisma, env, realtime);
+  const servers = createServersService(prisma, env, realtime, voice);
   const invites = createInvitesService(prisma, env, realtime);
-  app.use('/servers', serversRoutes(servers, invites));
+  app.use('/servers', serversRoutes(servers, invites, voice));
   app.use('/invites', invitesRoutes(invites));
   app.use('/users', usersRoutes(createUsersService(prisma, env, realtime)));
   // Estes dois declaram os caminhos completos (`/servers/:id/channels`, `/channels/...`,
   // `/messages/...`).
-  app.use(channelsRoutes(createChannelsService(prisma, realtime)));
+  app.use(channelsRoutes(createChannelsService(prisma, realtime, voice)));
   app.use(messagesRoutes(createMessagesService(prisma, realtime)));
 
   app.use(() => {

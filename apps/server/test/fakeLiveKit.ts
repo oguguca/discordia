@@ -22,3 +22,9 @@ export function createFakeLiveKit(): LiveKitRooms & {
     },
   };
 }
+
+/** Esvazia o fake entre um teste e outro. */
+export function resetFakeLiveKit(livekit: ReturnType<typeof createFakeLiveKit>) {
+  livekit.rooms.clear();
+  livekit.deleted.length = 0;
+}

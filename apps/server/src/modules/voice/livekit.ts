@@ -1,5 +1,5 @@
 import { voiceRoomName } from '@discordia/shared';
-import { AccessToken, RoomServiceClient, TrackSource } from 'livekit-server-sdk';
+import { AccessToken, RoomServiceClient, ServerError, TrackSource } from 'livekit-server-sdk';
 import type { Env } from '../../env';
 
 /** O que a API usa da API de salas do LiveKit (nos testes, um fake em memória). */
@@ -31,7 +31,13 @@ export function createLiveKitRooms(env: Env): LiveKitRooms {
       return participants.map(({ identity, sid }) => ({ identity, sid }));
     },
     async deleteRoom(room) {
-      await client.deleteRoom(room);
+      try {
+        await client.deleteRoom(room);
+      } catch (err) {
+        // Sala que não existe (canal sem ninguém) já está encerrada.
+        if (err instanceof ServerError && err.status === 404) return;
+        throw err;
+      }
     },
   };
 }

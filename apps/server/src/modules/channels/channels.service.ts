@@ -5,6 +5,7 @@ import type { PrismaClient } from '../../lib/prisma';
 import type { Realtime } from '../../realtime';
 import { requireOwner } from '../servers/access';
 import { toChannelView } from '../servers/servers.service';
+import type { VoiceService } from '../voice/voice.service';
 
 /** Canal de um servidor do qual o usuário é membro; senão 404 (não revela que existe). */
 export async function requireChannelMember(
@@ -19,7 +20,11 @@ export async function requireChannelMember(
   return channel;
 }
 
-export function createChannelsService(prisma: PrismaClient, realtime: Realtime) {
+export function createChannelsService(
+  prisma: PrismaClient,
+  realtime: Realtime,
+  voice: Pick<VoiceService, 'closeChannel'>,
+) {
   /** Membro que não é dono recebe 403; quem não é membro já parou no 404. */
   async function requireOwnedChannel(userId: string, channelId: string): Promise<Channel> {
     const channel = await requireChannelMember(prisma, channelId, userId);
@@ -67,9 +72,11 @@ export function createChannelsService(prisma: PrismaClient, realtime: Realtime) 
     },
 
     async remove(userId: string, channelId: string): Promise<void> {
-      const { serverId } = await requireOwnedChannel(userId, channelId);
+      const { serverId, type } = await requireOwnedChannel(userId, channelId);
       await prisma.channel.delete({ where: { id: channelId } });
       realtime.emitToServer(serverId, 'channel:deleted', { serverId, channelId });
+      // Depois do delete: os webhooks da sala encerrada já encontram o canal apagado.
+      if (type === 'VOICE') await voice.closeChannel(channelId, serverId);
     },
   };
 }

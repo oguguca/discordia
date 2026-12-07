@@ -12,6 +12,7 @@ import { HttpError } from '../../http/errors';
 import type { PrismaClient } from '../../lib/prisma';
 import type { Realtime } from '../../realtime';
 import { toPublicUser } from '../users/publicUser';
+import type { VoiceService } from '../voice/voice.service';
 import { requireMember, requireOwner } from './access';
 
 /** Texto antes de voz; dentro do tipo, pela posição e depois pela criação. */
@@ -65,7 +66,12 @@ export async function findServerDetail(
   return toServerDetail(server);
 }
 
-export function createServersService(prisma: PrismaClient, env: Env, realtime: Realtime) {
+export function createServersService(
+  prisma: PrismaClient,
+  env: Env,
+  realtime: Realtime,
+  voice: Pick<VoiceService, 'closeChannel'>,
+) {
   return {
     async list(userId: string): Promise<ServerSummary[]> {
       const memberships = await prisma.member.findMany({
@@ -117,8 +123,14 @@ export function createServersService(prisma: PrismaClient, env: Env, realtime: R
 
     async remove(userId: string, serverId: string): Promise<void> {
       await requireOwner(prisma, serverId, userId);
+      // Lidos antes: o delete leva os canais junto.
+      const voiceChannels = await prisma.channel.findMany({
+        where: { serverId, type: 'VOICE' },
+        select: { id: true },
+      });
       await prisma.server.delete({ where: { id: serverId } });
       realtime.emitToServer(serverId, 'server:deleted', { serverId });
+      await Promise.all(voiceChannels.map(({ id }) => voice.closeChannel(id, serverId)));
       realtime.closeServer(serverId);
     },
 

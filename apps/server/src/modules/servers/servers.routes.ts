@@ -3,10 +3,15 @@ import { Router } from 'express';
 import { currentUserId } from '../../http/requireAuth';
 import { parse } from '../../http/validate';
 import type { InvitesService } from '../invites/invites.service';
+import type { VoiceService } from '../voice/voice.service';
 import type { ServersService } from './servers.service';
 
 /** Montado em `/servers`, atrás de requireAuth. */
-export function serversRoutes(servers: ServersService, invites: InvitesService): Router {
+export function serversRoutes(
+  servers: ServersService,
+  invites: InvitesService,
+  voice: VoiceService,
+): Router {
   const router = Router();
 
   router.get('/', async (req, res) => {
@@ -34,6 +39,10 @@ export function serversRoutes(servers: ServersService, invites: InvitesService):
 
   router.get('/:serverId/members', async (req, res) => {
     res.json(await servers.members(currentUserId(req), req.params.serverId));
+  });
+
+  router.get('/:serverId/voice', async (req, res) => {
+    res.json(await voice.listForServer(req.params.serverId, currentUserId(req)));
   });
 
   router.post('/:serverId/invites', async (req, res) => {
