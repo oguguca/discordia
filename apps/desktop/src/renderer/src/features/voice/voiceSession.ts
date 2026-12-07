@@ -121,7 +121,10 @@ function listenToRoom(room: Room, isCurrent: () => boolean): void {
       if (isCurrent()) set({ status: 'reconnecting' });
     })
     .on(RoomEvent.Reconnected, () => {
-      if (isCurrent()) set({ status: 'connected' });
+      if (!isCurrent()) return;
+      set({ status: 'connected' });
+      // numa reconexão completa o LiveKit republica as faixas, mas não os atributos
+      if (state.controls.deafened) syncDeafen(room);
     })
     .on(RoomEvent.Disconnected, (reason) => {
       // durante a conexão, quem trata a falha é o próprio join

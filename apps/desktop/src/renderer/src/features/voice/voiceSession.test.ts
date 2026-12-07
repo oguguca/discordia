@@ -182,4 +182,15 @@ describe('voiceSession after the page reload and reconnects', () => {
 
     expect(window.location.reload).toHaveBeenCalledOnce();
   });
+
+  it('republishes the deafened attribute after a full reconnect', async () => {
+    const { voiceSession, roomX } = await setup();
+    voiceSession.toggleDeafen();
+    await settle();
+    roomX.attributes.length = 0;
+
+    roomX.handlers.get('reconnected')?.();
+
+    expect(roomX.attributes).toEqual([{ deafened: '1' }]);
+  });
 });
