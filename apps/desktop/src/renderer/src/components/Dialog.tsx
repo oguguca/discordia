@@ -34,7 +34,10 @@ export function Dialog({ open, onClose, title, description, children }: DialogPr
   return (
     <dialog
       ref={ref}
-      onClose={onClose}
+      onClose={(e) => {
+        // o React propaga o `close` de um diálogo aninhado até este: só o nosso fecha
+        if (e.target === e.currentTarget) onClose();
+      }}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
       className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-xl border border-night-600 bg-night-800 text-chalk-100 shadow-2xl shadow-black/50 transition-[opacity,scale] duration-150 backdrop:bg-night-950/75 motion-reduce:transition-none starting:open:scale-[0.98] starting:open:opacity-0"
