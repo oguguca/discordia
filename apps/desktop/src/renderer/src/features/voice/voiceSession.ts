@@ -1,9 +1,16 @@
 import { type ChannelView, DEAFENED_ATTRIBUTE, type VoiceTokenResponse } from '@discordia/shared';
-import { DisconnectReason, Room, RoomEvent } from 'livekit-client';
+import { DisconnectReason, Room, RoomEvent, Track } from 'livekit-client';
 import { useSyncExternalStore } from 'react';
 import { api } from '../../lib/api';
 import { errorMessage } from '../../lib/apiClient';
 import { loadDevicePrefs, saveDevicePrefs } from './devicePrefs';
+import {
+  createVoiceProcessor,
+  loadNoiseSettings,
+  type NoiseSettings,
+  processorName,
+  saveNoiseSettings,
+} from './noiseFilter';
 import {
   initialControls,
   toggleDeafen as nextDeafen,
@@ -23,6 +30,8 @@ export interface VoiceSessionState {
   micAvailable: boolean;
   /** Aviso para mostrar ao usuário. */
   notice: string | null;
+  /** SPIKE: supressão de ruído e sensibilidade de entrada. */
+  noise: NoiseSettings;
 }
 
 const JOIN_FAILED = 'Não foi possível entrar no canal de voz.';
@@ -41,6 +50,7 @@ const idleState: VoiceSessionState = {
   controls: initialControls,
   micAvailable: true,
   notice: null,
+  noise: loadNoiseSettings(),
 };
 
 let state = idleState;
@@ -117,6 +127,50 @@ async function isLivekitUrlAllowed(url: string): Promise<boolean> {
   return livekitUrl !== null && new URL(livekitUrl).origin === new URL(url).origin;
 }
 
+let filterWork: Promise<void> = Promise.resolve();
+
+/** SPIKE: aplica `state.noise` na faixa do microfone (processador + filtro do Chromium). */
+function applyNoiseFilter(room: Room): Promise<void> {
+  filterWork = filterWork.then(async () => {
+    if (state.room !== room) return;
+    const track = room.localParticipant.getTrackPublication(Track.Source.Microphone)?.audioTrack;
+    if (!track) return;
+    const wanted = processorName(state.noise);
+    const current = track.getProcessor()?.name ?? null;
+    // com um modelo de IA ligado, o filtro do Chromium só abafa a voz
+    const browserNs = !state.noise.enabled;
+    try {
+      if (track.mediaStreamTrack.getSettings().noiseSuppression !== browserNs) {
+        await track.applyConstraints({ noiseSuppression: browserNs });
+      }
+    } catch (err) {
+      console.warn('[spike] applyConstraints noiseSuppression failed', err);
+    }
+    try {
+      if (wanted === current) return;
+      if (wanted) await track.setProcessor(createVoiceProcessor(state.noise));
+      else await track.stopProcessor();
+      console.info('[spike] voice processor', wanted ?? 'off', 'browserNs', browserNs);
+    } catch (err) {
+      console.error('[spike] voice processor failed', err);
+    }
+  });
+  return filterWork;
+}
+
+function updateNoise(patch: Partial<NoiseSettings>): void {
+  const noise = { ...state.noise, ...patch };
+  saveNoiseSettings(noise);
+  set({ noise });
+  // o slider dispara a cada passo: só recria o processador quando para de mexer
+  clearTimeout(noiseTimer);
+  noiseTimer = setTimeout(() => {
+    if (state.room) void applyNoiseFilter(state.room);
+  }, 250);
+}
+
+let noiseTimer: ReturnType<typeof setTimeout> | undefined;
+
 function listenToRoom(room: Room, isCurrent: () => boolean): void {
   room
     .on(RoomEvent.Reconnecting, () => {
@@ -132,6 +186,9 @@ function listenToRoom(room: Room, isCurrent: () => boolean): void {
       // durante a conexão, quem trata a falha é o próprio join
       if (!isCurrent() || state.status === 'connecting') return;
       void leave(reason === DisconnectReason.CLIENT_INITIATED ? null : disconnectNotice(reason));
+    })
+    .on(RoomEvent.LocalTrackPublished, () => {
+      if (isCurrent()) void applyNoiseFilter(room);
     })
     .on(RoomEvent.ParticipantConnected, (participant) => {
       // quem chega depois também fica mudo para quem está ensurdecido
@@ -166,7 +223,7 @@ function releaseCall(): Room | null {
 async function leave(notice: string | null = null): Promise<void> {
   attempt++;
   const room = releaseCall();
-  set({ ...idleState, notice });
+  set({ ...idleState, notice, noise: state.noise });
   await room?.dispose();
 }
 
@@ -182,6 +239,7 @@ async function join(channel: ChannelView): Promise<void> {
   const previous = releaseCall();
   set({
     ...idleState,
+    noise: state.noise,
     status: 'connecting',
     channel: { id: channel.id, serverId: channel.serverId, name: channel.name },
     controls,
@@ -223,11 +281,13 @@ async function join(channel: ChannelView): Promise<void> {
       dynacast: true,
       audioCaptureDefaults: {
         echoCancellation: true,
-        noiseSuppression: true,
+        noiseSuppression: !state.noise.enabled,
         autoGainControl: true,
         deviceId: prefs.inputId ?? undefined,
       },
       audioOutput: { deviceId: prefs.outputId ?? undefined },
+      // SPIKE: 64 kbps (o padrão do LiveKit é menor) e RED contra perda de pacote
+      publishDefaults: { audioPreset: { maxBitrate: 64_000 }, red: true, dtx: true },
     });
     activeRoom = room;
     listenToRoom(room, isCurrent);
@@ -279,6 +339,8 @@ export const voiceSession = {
   setInputDevice: (deviceId: string | null) => switchDevice('audioinput', deviceId),
   setOutputDevice: (deviceId: string | null) => switchDevice('audiooutput', deviceId),
   dismissNotice: () => set({ notice: null }),
+  toggleNoiseFilter: () => updateNoise({ enabled: !state.noise.enabled }),
+  updateNoise,
 };
 
 export function useVoiceSession(): VoiceSessionState {

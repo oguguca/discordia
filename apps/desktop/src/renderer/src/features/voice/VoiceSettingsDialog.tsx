@@ -6,7 +6,8 @@ import { Dialog } from '../../components/Dialog';
 import { Field } from '../../components/Field';
 import { acceleratorFromKey, formatAccelerator } from './accelerator';
 import { loadDevicePrefs } from './devicePrefs';
-import { voiceSession } from './voiceSession';
+import type { NoiseModel } from './noiseFilter';
+import { useVoiceSession, voiceSession } from './voiceSession';
 
 const CONFIG_KEY = ['config'] as const;
 const MODIFIER_KEYS = ['Control', 'Shift', 'Alt', 'Meta', 'AltGraph'];
@@ -32,6 +33,7 @@ export function VoiceSettingsDialog({ open, onClose }: Props) {
           failure="Não foi possível trocar a saída de áudio."
           onPick={voiceSession.setOutputDevice}
         />
+        <NoiseControls />
         <ShortcutField />
       </div>
     </Dialog>
@@ -179,5 +181,69 @@ function ShortcutField() {
       }
       error={error ?? undefined}
     />
+  );
+}
+
+/** SPIKE: escolha do modelo de supressão de ruído e da sensibilidade de entrada. */
+function NoiseControls() {
+  const { noise } = useVoiceSession();
+  const modelId = useId();
+  const gateId = useId();
+  const gateOn = noise.gateDb !== null;
+  const select =
+    'mt-1.5 w-full rounded-md border border-night-400 bg-night-950 px-3 py-2.5 text-chalk-100 hover:border-chalk-500 focus:border-marigold-400 focus-visible:outline-none';
+  return (
+    <div className="space-y-4">
+      <div>
+        <label htmlFor={modelId} className="block text-sm font-medium text-chalk-300">
+          Supressão de ruído
+        </label>
+        <select
+          id={modelId}
+          className={select}
+          value={noise.enabled ? noise.model : 'off'}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (v === 'off') voiceSession.updateNoise({ enabled: false });
+            else voiceSession.updateNoise({ enabled: true, model: v as NoiseModel });
+          }}
+        >
+          <option value="off">Desligada (só o filtro básico do navegador)</option>
+          <option value="rnnoise">RNNoise</option>
+          <option value="gtcrn">GTCRN (mais novo)</option>
+        </select>
+      </div>
+      <div>
+        <div className="flex items-center justify-between">
+          <label htmlFor={gateId} className="block text-sm font-medium text-chalk-300">
+            Sensibilidade de entrada
+          </label>
+          <label className="flex items-center gap-2 text-sm text-chalk-400">
+            <input
+              type="checkbox"
+              checked={gateOn}
+              onChange={(e) => voiceSession.updateNoise({ gateDb: e.target.checked ? -50 : null })}
+            />
+            Ligada
+          </label>
+        </div>
+        <input
+          id={gateId}
+          type="range"
+          min={-80}
+          max={-10}
+          step={1}
+          disabled={!gateOn}
+          value={noise.gateDb ?? -50}
+          onChange={(e) => voiceSession.updateNoise({ gateDb: Number(e.target.value) })}
+          className="mt-2 w-full disabled:opacity-50"
+        />
+        <p className="mt-1 text-xs text-chalk-500">
+          {gateOn
+            ? `${noise.gateDb} dB: sons mais baixos que isso não são enviados. Suba até a TV parar de passar.`
+            : 'Desligada: tudo que o microfone capta é enviado.'}
+        </p>
+      </div>
+    </div>
   );
 }

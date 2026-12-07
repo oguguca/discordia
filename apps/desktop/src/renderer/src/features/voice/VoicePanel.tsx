@@ -1,4 +1,13 @@
-import { Headphones, HeadphoneOff, Mic, MicOff, PhoneOff, Settings, X } from 'lucide-react';
+import {
+  AudioLines,
+  Headphones,
+  HeadphoneOff,
+  Mic,
+  MicOff,
+  PhoneOff,
+  Settings,
+  X,
+} from 'lucide-react';
 import { useState } from 'react';
 import { IconButton } from '../../components/IconButton';
 import { useServer } from '../servers/queries';
@@ -18,7 +27,8 @@ const STATUS_TEXT: Record<Exclude<VoiceStatus, 'idle'>, string> = {
 
 /** Acima do painel do usuário durante a chamada: status, canal e os controles de voz. */
 export function VoicePanel({ channel }: { channel: NonNullable<VoiceSessionState['channel']> }) {
-  const { status, controls } = useVoiceSession();
+  const { status, controls, noise } = useVoiceSession();
+  const noiseFilter = noise.enabled;
   const server = useServer(channel.serverId);
   const [settingsOpen, setSettingsOpen] = useState(false);
   if (status === 'idle') return null;
@@ -64,6 +74,16 @@ export function VoicePanel({ channel }: { channel: NonNullable<VoiceSessionState
           ) : (
             <Headphones size={18} aria-hidden />
           )}
+        </IconButton>
+        {/* SPIKE: liga e desliga a supressão de ruído (RNNoise) */}
+        <IconButton
+          label="Supressão de ruído"
+          title={noiseFilter ? 'Supressão de ruído: ligada' : 'Supressão de ruído: desligada'}
+          aria-pressed={noiseFilter}
+          onClick={voiceSession.toggleNoiseFilter}
+          className={noiseFilter ? toggled : ''}
+        >
+          <AudioLines size={18} aria-hidden />
         </IconButton>
         <IconButton label="Configurações de voz" onClick={() => setSettingsOpen(true)}>
           <Settings size={18} aria-hidden />
