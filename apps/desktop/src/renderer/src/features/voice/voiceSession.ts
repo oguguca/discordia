@@ -1,5 +1,5 @@
 import { type ChannelView, DEAFENED_ATTRIBUTE, type VoiceTokenResponse } from '@discordia/shared';
-import { DisconnectReason, Room, RoomEvent, Track } from 'livekit-client';
+import { DisconnectReason, type LocalAudioTrack, Room, RoomEvent, Track } from 'livekit-client';
 import { useSyncExternalStore } from 'react';
 import { api } from '../../lib/api';
 import { errorMessage } from '../../lib/apiClient';
@@ -80,22 +80,24 @@ function disconnectNotice(reason: DisconnectReason | undefined): string {
 
 /** Deixa o microfone como os controles mandam (o estado é lido na hora de executar). */
 function syncMic(room: Room, failNotice: string): Promise<void> {
-  micWork = micWork.then(async () => {
-    if (state.room !== room) return;
-    const enable = !state.controls.micMuted;
-    if (room.localParticipant.isMicrophoneEnabled === enable) return;
-    try {
-      await room.localParticipant.setMicrophoneEnabled(enable);
-      if (enable && !state.micAvailable && state.room === room) set({ micAvailable: true });
-    } catch {
+  micWork = micWork
+    .then(async () => {
       if (state.room !== room) return;
-      set({
-        micAvailable: false,
-        controls: { ...state.controls, micMuted: true },
-        notice: failNotice,
-      });
-    }
-  });
+      const enable = !state.controls.micMuted;
+      if (room.localParticipant.isMicrophoneEnabled === enable) return;
+      try {
+        await room.localParticipant.setMicrophoneEnabled(enable);
+        if (enable && !state.micAvailable && state.room === room) set({ micAvailable: true });
+      } catch {
+        if (state.room !== room) return;
+        set({
+          micAvailable: false,
+          controls: { ...state.controls, micMuted: true },
+          notice: failNotice,
+        });
+      }
+    })
+    .catch(() => {});
   return micWork;
 }
 
@@ -129,40 +131,60 @@ async function isLivekitUrlAllowed(url: string): Promise<boolean> {
 
 let filterWork: Promise<void> = Promise.resolve();
 
+/**
+ * Liga ou desliga o filtro de ruído do Chromium na faixa e nas próximas publicações. O
+ * Chromium só relê a opção ao reabrir o microfone, então a faixa é reaberta (o processador
+ * reinicia sozinho). Mutada, ela reabre ao desmutar. O estado vem das restrições da faixa,
+ * pois `mediaStreamTrack` devolve a faixa já processada.
+ */
+async function setBrowserNoiseSuppression(room: Room, track: LocalAudioTrack, on: boolean) {
+  room.options.audioCaptureDefaults = {
+    ...room.options.audioCaptureDefaults,
+    noiseSuppression: on,
+  };
+  if (track.constraints.noiseSuppression === on) return;
+  await track.applyConstraints({ noiseSuppression: on });
+  if (!track.isMuted) await track.restartTrack();
+}
+
 /** Aplica `state.noise` na faixa do microfone (processador + filtro do Chromium). */
 function applyNoiseFilter(room: Room): Promise<void> {
-  filterWork = filterWork.then(async () => {
-    if (state.room !== room) return;
-    const track = room.localParticipant.getTrackPublication(Track.Source.Microphone)?.audioTrack;
-    if (!track) return;
-    const wanted = processorName(state.noise);
-    const current = track.getProcessor()?.name ?? null;
-    // com um modelo de IA ligado, o filtro do Chromium só abafa a voz
-    const browserNs = !state.noise.enabled;
-    try {
-      if (track.mediaStreamTrack.getSettings().noiseSuppression !== browserNs) {
-        await track.applyConstraints({ noiseSuppression: browserNs });
+  filterWork = filterWork
+    .then(async () => {
+      if (state.room !== room) return;
+      const track = room.localParticipant.getTrackPublication(Track.Source.Microphone)?.audioTrack;
+      if (!track) return;
+      // com um modelo ligado, o filtro do Chromium só abafa a voz
+      try {
+        await setBrowserNoiseSuppression(room, track, !state.noise.enabled);
+      } catch {
+        // sem o ajuste o microfone segue como está
       }
-    } catch {
-      // sem o ajuste o microfone segue como está
-    }
-    if (wanted === current) return;
-    try {
-      if (wanted) await track.setProcessor(createVoiceProcessor(state.noise));
-      else await track.stopProcessor();
-    } catch (err) {
-      console.error('Falha ao aplicar a supressão de ruído', err);
-      // sem o processador, o filtro do navegador volta a ser a única proteção
-      if (wanted && !track.getProcessor()) {
-        await track.applyConstraints({ noiseSuppression: true }).catch(() => {});
+      if (state.room !== room) return;
+      const wanted = processorName(state.noise);
+      if (wanted === (track.getProcessor()?.name ?? null)) return;
+      try {
+        if (wanted) {
+          await track.setProcessor(createVoiceProcessor(state.noise, () => applyNoiseFilter(room)));
+        } else {
+          await track.stopProcessor();
+        }
+      } catch (err) {
+        if (state.room !== room) return;
+        console.error('Falha ao aplicar a supressão de ruído', err);
+        // sem o processador, o filtro do navegador volta a ser a única proteção
+        if (wanted && !track.getProcessor()) {
+          await setBrowserNoiseSuppression(room, track, true).catch(() => {});
+        }
       }
-    }
-  });
+    })
+    .catch(() => {});
   return filterWork;
 }
 
 function updateNoise(patch: Partial<NoiseSettings>): void {
   const noise = { ...state.noise, ...patch };
+  if (noise.gateDb !== null) noise.lastGateDb = noise.gateDb;
   saveNoiseSettings(localStorage, noise);
   set({ noise });
   // o slider dispara a cada passo: só recria o processador quando para de mexer
