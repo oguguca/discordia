@@ -6,7 +6,7 @@ import { Dialog } from '../../components/Dialog';
 import { Field } from '../../components/Field';
 import { acceleratorFromKey, formatAccelerator } from './accelerator';
 import { loadDevicePrefs } from './devicePrefs';
-import type { NoiseModel } from './noiseFilter';
+import { DEFAULT_GATE_DB, GATE_MAX_DB, GATE_MIN_DB, type NoiseModel } from './noiseSettings';
 import { useVoiceSession, voiceSession } from './voiceSession';
 
 const CONFIG_KEY = ['config'] as const;
@@ -184,7 +184,7 @@ function ShortcutField() {
   );
 }
 
-/** SPIKE: escolha do modelo de supressão de ruído e da sensibilidade de entrada. */
+/** Escolha do modelo de supressão de ruído e da sensibilidade de entrada. */
 function NoiseControls() {
   const { noise } = useVoiceSession();
   const modelId = useId();
@@ -208,9 +208,9 @@ function NoiseControls() {
             else voiceSession.updateNoise({ enabled: true, model: v as NoiseModel });
           }}
         >
-          <option value="off">Desligada (só o filtro básico do navegador)</option>
+          <option value="off">Desligada (filtro básico do navegador)</option>
           <option value="rnnoise">RNNoise</option>
-          <option value="gtcrn">GTCRN (mais novo)</option>
+          <option value="gtcrn">GTCRN (recomendado)</option>
         </select>
       </div>
       <div>
@@ -222,7 +222,9 @@ function NoiseControls() {
             <input
               type="checkbox"
               checked={gateOn}
-              onChange={(e) => voiceSession.updateNoise({ gateDb: e.target.checked ? -50 : null })}
+              onChange={(e) =>
+                voiceSession.updateNoise({ gateDb: e.target.checked ? DEFAULT_GATE_DB : null })
+              }
             />
             Ligada
           </label>
@@ -230,17 +232,18 @@ function NoiseControls() {
         <input
           id={gateId}
           type="range"
-          min={-80}
-          max={-10}
+          min={GATE_MIN_DB}
+          max={GATE_MAX_DB}
           step={1}
           disabled={!gateOn}
-          value={noise.gateDb ?? -50}
+          aria-valuetext={`${noise.gateDb ?? DEFAULT_GATE_DB} dB`}
+          value={noise.gateDb ?? DEFAULT_GATE_DB}
           onChange={(e) => voiceSession.updateNoise({ gateDb: Number(e.target.value) })}
           className="mt-2 w-full disabled:opacity-50"
         />
         <p className="mt-1 text-xs text-chalk-500">
           {gateOn
-            ? `${noise.gateDb} dB: sons mais baixos que isso não são enviados. Suba até a TV parar de passar.`
+            ? `${noise.gateDb} dB: sons abaixo disso não são enviados. Aumente até o ruído de fundo parar de passar.`
             : 'Desligada: tudo que o microfone capta é enviado.'}
         </p>
       </div>

@@ -25,7 +25,7 @@ export function buildCsp({ apiUrl, mediaUrls, dev, devServerUrl }: CspOptions): 
   });
   const devOrigin = dev && devServerUrl ? new URL(devServerUrl).origin : undefined;
 
-  // SPIKE: o RNNoise roda em WebAssembly dentro de um AudioWorklet
+  // os modelos de ruído rodam em WebAssembly dentro de um AudioWorklet
   const script = ["'self'", "'wasm-unsafe-eval'"];
   const connect = ["'self'", api, wsOrigin(api), ...media];
   if (devOrigin) {

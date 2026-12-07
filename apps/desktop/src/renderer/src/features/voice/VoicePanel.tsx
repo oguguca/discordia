@@ -75,7 +75,7 @@ export function VoicePanel({ channel }: { channel: NonNullable<VoiceSessionState
             <Headphones size={18} aria-hidden />
           )}
         </IconButton>
-        {/* SPIKE: liga e desliga a supressão de ruído (RNNoise) */}
+        {/* liga e desliga a supressão de ruído */}
         <IconButton
           label="Supressão de ruído"
           title={noiseFilter ? 'Supressão de ruído: ligada' : 'Supressão de ruído: desligada'}
