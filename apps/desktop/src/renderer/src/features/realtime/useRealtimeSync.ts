@@ -13,7 +13,7 @@ import {
   forgetServer,
 } from '../servers/queries';
 import { setPresence, upsertMember } from '../servers/serverCache';
-import { CHANNEL_DELETED_NOTICE, voiceSession } from '../voice/voiceSession';
+import { CHANNEL_DELETED_NOTICE, SERVER_DELETED_NOTICE, voiceSession } from '../voice/voiceSession';
 import { applyVoiceParticipants } from '../voice/voiceStates';
 
 /** Aplica no cache cada evento que chega pelo socket. */
@@ -43,7 +43,7 @@ export function useRealtimeSync(): void {
   useSocketEvent('server:deleted', ({ serverId }) => {
     forgetServer(client, serverId);
     if (voiceSession.get().channel?.serverId === serverId) {
-      void voiceSession.leave(CHANNEL_DELETED_NOTICE);
+      void voiceSession.leave(SERVER_DELETED_NOTICE);
     }
   });
 

@@ -29,8 +29,10 @@ const JOIN_FAILED = 'Não foi possível entrar no canal de voz.';
 const MIC_FAILED_ON_JOIN = 'Não foi possível usar o microfone. Você entrou mutado.';
 const MIC_FAILED = 'Não foi possível usar o microfone.';
 const SHORTCUT_TAKEN = 'O atalho de mutar está em uso por outro programa.';
-/** Canal de voz (ou o servidor dele) apagado com o usuário dentro. */
+/** Canal de voz apagado com o usuário dentro. */
 export const CHANNEL_DELETED_NOTICE = 'O canal de voz foi apagado.';
+/** Servidor apagado com o usuário numa chamada dele. */
+export const SERVER_DELETED_NOTICE = 'O servidor foi apagado.';
 
 const idleState: VoiceSessionState = {
   status: 'idle',
