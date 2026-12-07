@@ -12,6 +12,11 @@ export class ApiError extends Error {
   }
 }
 
+/** Mensagem para mostrar na tela: a da API (já em português) ou a alternativa dada. */
+export function errorMessage(err: unknown, fallback: string): string {
+  return err instanceof ApiError ? err.message : fallback;
+}
+
 /** Converte o resultado de uma chamada de IPC de autenticação em valor ou ApiError. */
 export function unwrap<T>(result: IpcResult<T>): T {
   if (result.ok) return result.value;
