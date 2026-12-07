@@ -287,6 +287,56 @@ describe('voice states', () => {
     expect(realtime.emitted).toEqual([]);
     expect((await voiceStates(ana.token, server.id)).body).toHaveLength(3);
   });
+
+  it('sync keeps participants who join while it is running', async () => {
+    const ana = await signUp(app, 'Ana');
+    const server = await createServerAs(app, ana.token);
+    // geral: vazio, sem sala no LiveKit quando o sync lista as salas.
+    const geral = voiceChannel(server).id;
+    // jogos: a sala aparece na listagem com a foto de antes da entrada do caio.
+    const jogos = await createVoiceChannel(ana.token, server.id, 'Jogos');
+    const biaSid = newSid();
+    await joined(jogos, 'bia', biaSid);
+    livekit.rooms.set(`channel:${jogos}`, [{ identity: 'bia', sid: biaSid }]);
+    resetFakeRealtime(realtime);
+
+    // Segura o LiveKit no meio do sync; os webhooks chegam enquanto isso.
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const listParticipants = livekit.listParticipants.bind(livekit);
+    vi.spyOn(livekit, 'listParticipants').mockImplementationOnce(async (name) => {
+      await gate;
+      return listParticipants(name);
+    });
+    const syncing = voice.sync();
+    const anaSid = newSid();
+    const caioSid = newSid();
+    await joined(geral, ana.user.id, anaSid);
+    await joined(jogos, 'caio', caioSid);
+    release();
+    await syncing;
+
+    expect(realtime.emitted).toEqual([
+      participantsEvent(server.id, geral, [ana.user.id]),
+      participantsEvent(server.id, jogos, ['bia', 'caio']),
+    ]);
+    const expected = [
+      { channelId: geral, userIds: [ana.user.id] },
+      { channelId: jogos, userIds: ['bia', 'caio'] },
+    ];
+    expect((await voiceStates(ana.token, server.id)).body).toEqual(expected);
+
+    // O sync seguinte, já com o LiveKit em dia, continua listando os dois.
+    livekit.rooms.set(`channel:${geral}`, [{ identity: ana.user.id, sid: anaSid }]);
+    livekit.rooms.set(`channel:${jogos}`, [
+      { identity: 'bia', sid: biaSid },
+      { identity: 'caio', sid: caioSid },
+    ]);
+    resetFakeRealtime(realtime);
+    await voice.sync();
+    expect(realtime.emitted).toEqual([]);
+    expect((await voiceStates(ana.token, server.id)).body).toEqual(expected);
+  });
 });
 
 describe('closing voice rooms', () => {

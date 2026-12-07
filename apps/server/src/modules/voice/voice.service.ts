@@ -29,6 +29,15 @@ const PARTICIPANT_EVENTS = new Set(['participant_joined', 'participant_left', 'r
 export function createVoiceService({ prisma, env, realtime, livekit }: VoiceServiceDeps) {
   const state = createVoiceState();
   const webhooks = new WebhookReceiver(env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET);
+  /**
+   * Versão do estado de cada canal, que sobe a cada mudança (webhook, sala encerrada, sync).
+   * O sync não mexe num canal que mudou enquanto ele buscava os dados: a foto dele está velha.
+   */
+  const versions = new Map<string, number>();
+
+  function touch(channelId: string) {
+    versions.set(channelId, (versions.get(channelId) ?? 0) + 1);
+  }
 
   function emitParticipants(serverId: string, channelId: string) {
     realtime.emitToServer(serverId, 'voice:participants', {
@@ -80,6 +89,7 @@ export function createVoiceService({ prisma, env, realtime, livekit }: VoiceServ
       if (!channel) return;
 
       const participant = event.participant;
+      touch(channelId);
       let changed = false;
       if (event.event === 'room_finished') {
         changed = state.clear(channelId);
@@ -110,11 +120,15 @@ export function createVoiceService({ prisma, env, realtime, livekit }: VoiceServ
      * LiveKit ou o banco falhar, registra no log e o estado fica como está.
      */
     async sync(): Promise<void> {
+      // Foto do começo: um canal que mudar durante as buscas fica para o próximo sync.
+      const known = state.channelIds();
+      const startVersions = new Map(versions);
+      const unchanged = (id: string) => versions.get(id) === startVersions.get(id);
       try {
         const roomChannelIds = (await livekit.listRooms())
           .map(channelIdFromRoom)
           .filter((id): id is string => id !== null);
-        const channels = await findVoiceChannels([...roomChannelIds, ...state.channelIds()]);
+        const channels = await findVoiceChannels([...roomChannelIds, ...known]);
         const live = channels.filter((c) => roomChannelIds.includes(c.id));
         // Busca tudo antes de mexer no estado: uma falha no meio não deixa nada pela metade.
         const lists = await Promise.all(
@@ -125,12 +139,15 @@ export function createVoiceService({ prisma, env, realtime, livekit }: VoiceServ
         );
 
         for (const { id, serverId, participants } of lists) {
+          if (!unchanged(id)) continue;
+          touch(id);
           if (state.replace(id, participants)) emitParticipants(serverId, id);
         }
         const liveIds = new Set(live.map((c) => c.id));
         const serverOf = new Map(channels.map((c) => [c.id, c.serverId]));
-        for (const id of state.channelIds()) {
-          if (liveIds.has(id)) continue;
+        for (const id of known) {
+          if (liveIds.has(id) || !unchanged(id)) continue;
+          touch(id);
           const serverId = serverOf.get(id);
           // Canal que não existe mais: só esquece (quem apagou já avisou o servidor).
           if (state.clear(id) && serverId) emitParticipants(serverId, id);
@@ -142,6 +159,8 @@ export function createVoiceService({ prisma, env, realtime, livekit }: VoiceServ
 
     /** Encerra a sala do canal (apagado) e esvazia a lista. Erro do LiveKit só vai para o log. */
     async closeChannel(channelId: string, serverId: string): Promise<void> {
+      // Antes do await: um sync em andamento não devolve a lista da sala que está sendo encerrada.
+      touch(channelId);
       try {
         await livekit.deleteRoom(voiceRoomName(channelId));
       } catch (err) {
