@@ -41,7 +41,7 @@ export function MessageList({ channel, authors, currentUserId }: Props) {
   if (messages.isPending) {
     return <Status>Carregando mensagens…</Status>;
   }
-  if (messages.isError) {
+  if (messages.isError && !messages.data) {
     return (
       <Status>
         Não foi possível carregar as mensagens.{' '}

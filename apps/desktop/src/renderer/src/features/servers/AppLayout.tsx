@@ -46,7 +46,7 @@ export function AppLayout() {
         <UserPanel />
       </div>
       <main className="flex min-w-0 flex-1 flex-col bg-night-900">
-        {servers.isError ? (
+        {servers.isError && !servers.data ? (
           <LoadError onRetry={() => void servers.refetch()} />
         ) : (
           servers.data && (!serverId || known) && <Outlet />
