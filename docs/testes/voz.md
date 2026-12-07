@@ -39,6 +39,9 @@ outro programa."; troque o atalho dela em Configurações de voz para testar o p
 | 8 | Com gente nos canais, reiniciar a API (Ctrl+C e `npm run dev -w @discordia/server`). | Quando o app reconecta, a lista de quem está em cada canal volta certa. |
 | 9 | Bia entra em "Jogos". Ana (dona) apaga "Jogos". | A Bia sai da chamada com o aviso "O canal de voz foi apagado.". O canal some da lista. |
 | 10 | No Windows, desligar o acesso ao microfone (Privacidade > Microfone) ou desconectar o microfone. Bia entra em "Geral". | A Bia entra mutada, com o aviso "Não foi possível usar o microfone. Você entrou mutado.". |
+| 11 | Bia fecha a janela (X) durante a chamada. | Em alguns segundos, a Bia some do canal na instância da Ana. |
+| 12 | Bia sai da conta (logout) durante a chamada. | A Ana deixa de ver a Bia no canal e o painel de voz da Bia desaparece. |
+| 13 | Em Configurações, trocar o endereço da API para um que não responde (por exemplo `http://10.255.255.1:4000`) e reiniciar o app. | A janela abre em cerca de 3 s, sem ficar travada esperando a API. |
 
 ## Conferências extras
 
