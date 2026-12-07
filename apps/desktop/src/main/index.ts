@@ -1,14 +1,16 @@
 import { join } from 'node:path';
-import { app, type BrowserWindow, net, safeStorage, session } from 'electron';
-import type { AppConfig } from '../common/ipc';
+import { app, type BrowserWindow, globalShortcut, net, safeStorage, session } from 'electron';
+import { type AppConfig, IpcChannel } from '../common/ipc';
 import { createAuthClient } from './auth/authClient';
 import { createTokenStore } from './auth/tokenStore';
-import { loadConfig } from './config';
+import { loadConfig, saveConfig } from './config';
 import { buildCsp } from './csp';
 import { registerIpc } from './ipc';
+import { createMuteShortcut } from './muteShortcut';
 import { devServerUrl, isAppOrigin } from './origin';
 import { resolveUserDataDir } from './profile';
 import { handleAppScheme, registerAppScheme } from './protocol';
+import { fetchVoiceUrl } from './voiceConfig';
 import { createMainWindow } from './window';
 
 const DEFAULT_API_URL = import.meta.env.MAIN_VITE_API_URL ?? 'http://localhost:4000';
@@ -35,10 +37,24 @@ function start(): void {
   const getCsp = () =>
     buildCsp({
       apiUrl: config.apiUrl,
-      mediaUrls: [],
+      mediaUrls: config.livekitUrl ? [config.livekitUrl] : [],
       dev: !app.isPackaged,
       devServerUrl: devServerUrl(),
     });
+
+  const netFetch: typeof fetch = (input, init) =>
+    net.fetch(input instanceof URL ? input.toString() : input, init);
+
+  /** Pergunta à API a URL do LiveKit e guarda se mudou (o CSP é montado com ela). */
+  async function syncVoiceUrl(): Promise<{ url: string | null; changed: boolean }> {
+    const url = await fetchVoiceUrl(config.apiUrl, netFetch);
+    // sem resposta da API: fica a URL salva
+    if (url === null || url === config.livekitUrl) return { url, changed: false };
+    const next = { ...config, livekitUrl: url };
+    saveConfig(userDataDir, next);
+    config = next;
+    return { url, changed: true };
+  }
 
   registerAppScheme();
   app.setAppUserModelId('com.discordia.app');
@@ -55,7 +71,11 @@ function start(): void {
     contents.on('will-attach-webview', (e) => e.preventDefault());
   });
 
-  void app.whenReady().then(() => {
+  app.on('will-quit', () => {
+    globalShortcut.unregisterAll();
+  });
+
+  void app.whenReady().then(async () => {
     const ses = session.defaultSession;
 
     handleAppScheme(join(__dirname, '../renderer'), getCsp);
@@ -97,7 +117,22 @@ function start(): void {
         encrypt: (plain) => safeStorage.encryptString(plain),
         decrypt: (data) => safeStorage.decryptString(data),
       }),
-      fetch: (input, init) => net.fetch(input instanceof URL ? input.toString() : input, init),
+      fetch: netFetch,
+    });
+
+    // globalShortcut também só funciona depois do `ready`
+    const muteShortcut = createMuteShortcut({
+      register(accelerator, onPress) {
+        try {
+          return globalShortcut.register(accelerator, onPress);
+        } catch {
+          // accelerator que o Electron não entende
+          return false;
+        }
+      },
+      unregister: (accelerator) => globalShortcut.unregister(accelerator),
+      getAccelerator: () => config.muteShortcut,
+      onPress: () => mainWindow?.webContents.send(IpcChannel.voiceToggleMute),
     });
 
     registerIpc({
@@ -108,9 +143,20 @@ function start(): void {
         config = c;
       },
       getWindow: () => mainWindow,
+      muteShortcut,
+      syncVoiceUrl,
     });
 
+    // a URL do LiveKit precisa estar no CSP antes da primeira página carregar
+    try {
+      await syncVoiceUrl();
+    } catch (err) {
+      console.error(err);
+    }
+
     mainWindow = createMainWindow();
+    // página recarregada: a chamada acabou junto, então o atalho volta a ficar livre
+    mainWindow.webContents.on('did-navigate', () => muteShortcut.deactivate());
     mainWindow.on('closed', () => {
       mainWindow = null;
     });

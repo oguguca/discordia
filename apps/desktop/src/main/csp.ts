@@ -12,9 +12,17 @@ function wsOrigin(origin: string): string {
   return origin.replace(/^http/, 'ws');
 }
 
+function httpOrigin(origin: string): string {
+  return origin.replace(/^ws/, 'http');
+}
+
 export function buildCsp({ apiUrl, mediaUrls, dev, devServerUrl }: CspOptions): string {
   const api = new URL(apiUrl).origin;
-  const media = mediaUrls.map((u) => new URL(u).origin);
+  // o LiveKit usa WebSocket para a sinalização e http(s) na mesma origem (ex.: /rtc/validate)
+  const media = mediaUrls.flatMap((u) => {
+    const origin = new URL(u).origin;
+    return [wsOrigin(origin), httpOrigin(origin)];
+  });
   const devOrigin = dev && devServerUrl ? new URL(devServerUrl).origin : undefined;
 
   const script = ["'self'"];

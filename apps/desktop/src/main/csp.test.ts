@@ -34,6 +34,17 @@ describe('buildCsp', () => {
     expect(directive(csp, 'img-src')).toContain('https://api.exemplo.com');
   });
 
+  it('allows ws and http origins of the LiveKit URL', () => {
+    const csp = buildCsp({
+      apiUrl: 'http://localhost:4000',
+      mediaUrls: ['wss://voz.exemplo.com'],
+      dev: false,
+    });
+    expect(directive(csp, 'connect-src')).toEqual(
+      expect.arrayContaining(['wss://voz.exemplo.com', 'https://voz.exemplo.com']),
+    );
+  });
+
   it('prod has no unsafe-inline scripts', () => {
     const csp = buildCsp({ apiUrl: 'http://localhost:4000', mediaUrls: [], dev: false });
     expect(directive(csp, 'script-src')).toEqual(["'self'"]);

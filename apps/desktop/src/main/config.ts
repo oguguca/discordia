@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DEFAULT_MUTE_SHORTCUT } from '@discordia/shared';
 import type { AppConfig } from '../common/ipc';
 
 const FILE_NAME = 'config.json';
@@ -19,16 +20,45 @@ export function normalizeApiUrl(input: string): string {
   return `${url.origin}${url.pathname}`.replace(/\/+$/, '');
 }
 
-export function loadConfig(dir: string, defaults: AppConfig): AppConfig {
+/** URL do LiveKit: só ws(s); qualquer outra coisa vira `null`. */
+export function parseLivekitUrl(input: unknown): string | null {
+  if (typeof input !== 'string') return null;
+  const trimmed = input.trim();
   try {
-    const raw: unknown = JSON.parse(readFileSync(join(dir, FILE_NAME), 'utf8'));
-    if (raw && typeof raw === 'object' && 'apiUrl' in raw && typeof raw.apiUrl === 'string') {
-      return { apiUrl: normalizeApiUrl(raw.apiUrl) };
-    }
+    const { protocol } = new URL(trimmed);
+    return protocol === 'ws:' || protocol === 'wss:' ? trimmed : null;
   } catch {
-    // arquivo ausente, corrompido ou com URL inválida: volta ao padrão
+    return null;
   }
-  return { ...defaults };
+}
+
+function readApiUrl(raw: Record<string, unknown>, fallback: string): string {
+  if (typeof raw['apiUrl'] !== 'string') return fallback;
+  try {
+    return normalizeApiUrl(raw['apiUrl']);
+  } catch {
+    return fallback;
+  }
+}
+
+/** Cada campo é validado por si: um valor ruim volta ao padrão sem levar os outros. */
+export function loadConfig(dir: string, defaults: Pick<AppConfig, 'apiUrl'>): AppConfig {
+  let raw: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(join(dir, FILE_NAME), 'utf8'));
+    if (parsed && typeof parsed === 'object') raw = parsed as Record<string, unknown>;
+  } catch {
+    // arquivo ausente ou corrompido: tudo volta ao padrão
+  }
+  const muteShortcut = raw['muteShortcut'];
+  return {
+    apiUrl: readApiUrl(raw, defaults.apiUrl),
+    livekitUrl: parseLivekitUrl(raw['livekitUrl']),
+    muteShortcut:
+      typeof muteShortcut === 'string' && muteShortcut.trim() !== ''
+        ? muteShortcut
+        : DEFAULT_MUTE_SHORTCUT,
+  };
 }
 
 export function saveConfig(dir: string, config: AppConfig): void {

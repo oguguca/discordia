@@ -3,6 +3,10 @@ import type { AuthUser, ErrorCode, LoginInput, RegisterInput } from '@discordia/
 
 export interface AppConfig {
   apiUrl: string;
+  /** URL do LiveKit (ws ou wss) informada pela API; entra no CSP. */
+  livekitUrl: string | null;
+  /** Accelerator do Electron para mutar o microfone, ex.: CommandOrControl+Shift+M. */
+  muteShortcut: string;
 }
 
 export interface AuthSession {
@@ -24,6 +28,11 @@ export interface DiscordiaApi {
     get(): Promise<AppConfig>;
     /** Salva a nova URL da API, encerra a sessão e recarrega a janela (o CSP muda junto). */
     setApiUrl(url: string): Promise<void>;
+    /**
+     * Busca de novo a URL do LiveKit na API e guarda se mudou. `url` é a resposta da API
+     * (`null` se falhou); com `changed`, a página precisa recarregar para pegar o novo CSP.
+     */
+    syncVoiceUrl(): Promise<{ url: string | null; changed: boolean }>;
   };
   auth: {
     register(input: RegisterInput): Promise<IpcResult<AuthSession>>;
@@ -41,6 +50,14 @@ export interface DiscordiaApi {
     /** Pelo main: o `navigator.clipboard` depende de uma permissão que o app não libera. */
     writeText(text: string): Promise<void>;
   };
+  voice: {
+    /** false: não conseguiu registrar o atalho (em uso por outro programa). */
+    setShortcutActive(active: boolean): Promise<boolean>;
+    /** Troca o atalho de mutar e o guarda no config; devolve o accelerator salvo. */
+    setMuteShortcut(accelerator: string): Promise<IpcResult<string>>;
+    /** Devolve a função que cancela a inscrição. */
+    onToggleMute(listener: () => void): () => void;
+  };
 }
 
 /** Maior texto aceito pelo `clipboard.writeText`. */
@@ -56,4 +73,9 @@ export const IpcChannel = {
   authLogout: 'auth:logout',
   shellOpenExternal: 'shell:open-external',
   clipboardWriteText: 'clipboard:write-text',
+  configSyncVoiceUrl: 'config:sync-voice-url',
+  voiceSetShortcutActive: 'voice:set-shortcut-active',
+  voiceSetMuteShortcut: 'voice:set-mute-shortcut',
+  /** main → renderer: o atalho global de mutar foi apertado. */
+  voiceToggleMute: 'voice:toggle-mute',
 } as const;
