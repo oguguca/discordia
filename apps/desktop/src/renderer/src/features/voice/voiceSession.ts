@@ -141,18 +141,27 @@ function ensureToggleListener(): void {
 }
 
 /**
+ * Solta a chamada atual (o atalho na hora; a sala o chamador fecha) e devolve a sala.
+ * Quem chama já trocou de tentativa, então os eventos dela passam a ser ignorados.
+ */
+function releaseCall(): Room | null {
+  const room = activeRoom;
+  activeRoom = null;
+  if (shortcutActive) {
+    shortcutActive = false;
+    void window.discordia.voice.setShortcutActive(false);
+  }
+  return room;
+}
+
+/**
  * Sai da chamada (se houver) e volta a `idle`, com um aviso opcional. Também é como a
  * sessão termina quando o LiveKit derruba a conexão.
  */
 async function leave(notice: string | null = null): Promise<void> {
   attempt++;
-  const room = activeRoom;
-  activeRoom = null;
+  const room = releaseCall();
   set({ ...idleState, notice });
-  if (shortcutActive) {
-    shortcutActive = false;
-    void window.discordia.voice.setShortcutActive(false);
-  }
   await room?.dispose();
 }
 
@@ -160,10 +169,12 @@ async function join(channel: ChannelView): Promise<void> {
   if (state.channel?.id === channel.id) return;
   // trocar de canal mantém mutar e ensurdecer; uma chamada nova começa com tudo ligado
   const controls = state.channel ? state.controls : initialControls;
-  if (state.status !== 'idle') await leave();
 
+  // assume a tentativa e o canal novo antes de esperar a sala antiga fechar: enquanto ela
+  // fecha, um segundo clique, outro canal ou o logout já veem esta entrada
   const current = ++attempt;
   const isCurrent = () => current === attempt;
+  const previous = releaseCall();
   set({
     ...idleState,
     status: 'connecting',
@@ -171,7 +182,16 @@ async function join(channel: ChannelView): Promise<void> {
     controls,
   });
 
+  let room: Room | null = null;
+  /** Ficou para trás: fecha a sala que esta tentativa abriu (se abriu). */
+  const abandon = () => {
+    if (room) void room.dispose();
+  };
+
   try {
+    await previous?.dispose();
+    if (!isCurrent()) return;
+
     const { token, url } = await api.request<VoiceTokenResponse>(`/voice/${channel.id}/token`, {
       method: 'POST',
     });
@@ -191,7 +211,7 @@ async function join(channel: ChannelView): Promise<void> {
     if (!isCurrent()) return;
 
     const prefs = loadDevicePrefs(localStorage);
-    const room = new Room({
+    room = new Room({
       adaptiveStream: true,
       dynacast: true,
       audioCaptureDefaults: {
@@ -205,20 +225,20 @@ async function join(channel: ChannelView): Promise<void> {
     activeRoom = room;
     listenToRoom(room, isCurrent);
     await room.connect(url, token);
-    if (!isCurrent()) return;
+    if (!isCurrent()) return abandon();
 
     set({ status: 'connected', room });
     ensureToggleListener();
     if (state.controls.deafened) syncDeafen(room);
     await syncMic(room, MIC_FAILED_ON_JOIN);
-    if (!isCurrent()) return;
+    if (!isCurrent()) return abandon();
 
     shortcutActive = true;
     const registered = await window.discordia.voice.setShortcutActive(true);
     // o aviso do microfone, se houver, é mais importante
     if (!registered && isCurrent() && state.notice === null) set({ notice: SHORTCUT_TAKEN });
   } catch (err) {
-    if (!isCurrent()) return;
+    if (!isCurrent()) return abandon();
     await leave(errorMessage(err, JOIN_FAILED));
   }
 }
