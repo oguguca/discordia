@@ -42,6 +42,7 @@ outro programa."; troque o atalho dela em Configurações de voz para testar o p
 | 11 | Bia fecha a janela (X) durante a chamada. | Em alguns segundos, a Bia some do canal na instância da Ana. |
 | 12 | Bia sai da conta (logout) durante a chamada. | A Ana deixa de ver a Bia no canal e o painel de voz da Bia desaparece. |
 | 13 | Em Configurações, trocar o endereço da API para um que não responde (por exemplo `http://10.255.255.1:4000`) e reiniciar o app. | A janela abre em cerca de 3 s, sem ficar travada esperando a API. |
+| 14 | Bia entra em "Geral" com o som de uma TV ligado ao fundo. Em Configurações de voz, deixa a supressão em GTCRN e liga a sensibilidade de entrada; sobe o controle até o ruído de fundo parar de passar. Depois desliga e liga o botão "Supressão de ruído" do painel. | A Ana ouve a Bia limpa, sem voz abafada. Com a sensibilidade mais alta, o ruído baixo some quando a Bia cala. O botão fica marcado quando ligado. A escolha continua ao entrar de novo. Limite conhecido: a TV ainda passa enquanto a Bia fala. |
 
 ## Conferências extras
 
