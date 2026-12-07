@@ -232,6 +232,8 @@ function ensureToggleListener(): void {
  * Quem chama já trocou de tentativa, então os eventos dela passam a ser ignorados.
  */
 function releaseCall(): Room | null {
+  // a mudança de ruído ainda pendente era para a sala que está saindo
+  clearTimeout(noiseTimer);
   const room = activeRoom;
   activeRoom = null;
   if (shortcutActive) {
@@ -247,7 +249,6 @@ function releaseCall(): Room | null {
  */
 async function leave(notice: string | null = null): Promise<void> {
   attempt++;
-  clearTimeout(noiseTimer);
   const room = releaseCall();
   set({ ...idleState, notice, noise: state.noise });
   await room?.dispose();
