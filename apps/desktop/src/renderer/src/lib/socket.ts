@@ -28,13 +28,11 @@ export function connectSocket(): AppSocket {
   socket = s;
   const isCurrent = () => socket === s;
 
-  let connectedBefore = false;
   let refreshedSinceConnect = false;
 
   s.on('connect', () => {
     // eventos perdidos enquanto a conexão caiu: recarrega o que está em cache
-    if (connectedBefore) void queryClient.invalidateQueries();
-    connectedBefore = true;
+    void queryClient.invalidateQueries();
     refreshedSinceConnect = false;
   });
 
