@@ -35,9 +35,18 @@ domínio real, banco no Neon e backup periódico. Um guia curto explica como sub
 critério de sucesso), 3, 5, 6.10, 6.11, 6.14, 6.15, 7 (link de convite), 8 (etapa 11), 9 e 10.
 
 Este plano empacota o que existir no momento da execução. Ele não depende de nenhum arquivo
-dos Planos 4, 5 e 6 (câmera, tela, bandeja e notificações). Nos arquivos que todos tocam
-(`main/index.ts`, `main/ipc.ts`, `common/ipc.ts`, `preload/index.ts`, `router.tsx`, `main.tsx`,
-`SettingsPage.tsx`), este plano só **acrescenta** código.
+dos Planos 4 e 5 (câmera e tela). Nos arquivos que todos tocam (`main/index.ts`, `main/ipc.ts`,
+`common/ipc.ts`, `preload/index.ts`, `router.tsx`, `main.tsx`, `SettingsPage.tsx`), este plano só
+**acrescenta** código.
+
+Com o Plano 6 (`docs/superpowers/plans/2026-12-07-06-bandeja-e-notificacoes.md`, bandeja e
+notificações) há três pontos de contato. Todos funcionam com ou sem ele na branch:
+- o `allowQuit()` do `closeToTray`, chamado antes do `quitAndInstall` (Task 2);
+- o ícone da bandeja, que este plano gera e que substitui o desenhado em código pelo Plano 6
+  (Task 1);
+- o `appId` `com.discordia.app`, igual ao AppUserModelId que o Plano 6 usa no app empacotado.
+
+O Plano 6 não trata o link `discordia://`; ele fica aqui (Task 3).
 
 ## Global Constraints
 
@@ -46,8 +55,10 @@ dos Planos 4, 5 e 6 (câmera, tela, bandeja e notificações). Nos arquivos que 
 - Interface em português do Brasil; código e identificadores em inglês.
 - Somente Windows x64. Instalador NSIS x64, ícone próprio, atalho no menu Iniciar e na área de
   trabalho.
-- `appId` do electron-builder = `com.discordia.app`, o mesmo do `app.setAppUserModelId` (os
-  toasts do Windows dependem disso).
+- `appId` do electron-builder = `com.discordia.app`, o mesmo do `app.setAppUserModelId` do app
+  empacotado (hoje no `main/index.ts`; no Plano 6,
+  `app.setAppUserModelId(app.isPackaged ? 'com.discordia.app' : process.execPath)`). Os toasts
+  do Windows dependem disso.
 - electron-updater com provider GitHub, `oguguca/discordia`. Ele verifica ao abrir e a cada
   algumas horas (aqui, 4 h), baixa em segundo plano e oferece "Reiniciar para atualizar".
 - Publicação com `electron-builder --publish` e `GH_TOKEN`, local ou no GitHub Actions. Nenhum
@@ -103,6 +114,9 @@ dos Planos 4, 5 e 6 (câmera, tela, bandeja e notificações). Nos arquivos que 
    - verifica ao abrir e a cada 4 h, e baixa em segundo plano;
    - mostra um aviso com "Reiniciar para atualizar" e "Depois", e nunca reinicia sozinho (a
      pessoa pode estar numa chamada);
+   - antes do `quitAndInstall`, chama o `allowQuit()` do Plano 6. Nesse caminho o `close` da
+     janela vem antes do `before-quit`, e sem a chamada a janela só se esconderia na bandeja.
+     Sem o Plano 6 na branch, o gancho fica vazio;
    - se ela fechar o app pela bandeja ou pelo menu, a atualização instala ao sair
      (`autoInstallOnAppQuit`);
    - não verifica em desenvolvimento (`!app.isPackaged`);
@@ -128,10 +142,15 @@ dos Planos 4, 5 e 6 (câmera, tela, bandeja e notificações). Nos arquivos que 
      regra.
 9. **Ícone:**
    - a fonte é um SVG versionado (`apps/desktop/build/icon.svg`);
-   - um script gera `icon.png` 512×512 com `@resvg/resvg-js`;
-   - o electron-builder converte o PNG em `.ico` sozinho.
-
-   Se o Plano 6 já tiver criado um ícone para a bandeja, o SVG parte da mesma arte.
+   - um script gera, com `@resvg/resvg-js`:
+     - `icon.png` 512×512, que o electron-builder converte em `.ico` sozinho;
+     - o ícone da bandeja, do mesmo SVG, em `apps/desktop/resources/`: `tray.png` (16 px),
+       `tray@1.25x.png` (20), `tray@1.5x.png` (24) e `tray@2x.png` (32). São os mesmos
+       tamanhos do `TRAY_ICON_SIZES` do Plano 6. O `nativeImage.createFromPath('tray.png')`
+       carrega as variantes `@Nx` sozinho.
+   - O electron-builder copia esses PNGs para fora do `asar` (`extraResources`).
+   - O Plano 6 desenha um ícone provisório em código (`drawTrayIcon`). Se ele já estiver na
+     branch, a Task 1 troca esse desenho pelos PNGs e apaga o `trayIcon.ts`.
 10. **Onde o Docker roda:**
     - um único VPS Linux (Ubuntu 24.04 LTS, x64 ou ARM64, 2 vCPU e 2 GB ou mais) com IPv4
       público;
@@ -188,12 +207,12 @@ dos Planos 4, 5 e 6 (câmera, tela, bandeja e notificações). Nos arquivos que 
 
 ## Review Focus
 
-1. **"Reiniciar para atualizar" com a bandeja ativa.** Se existir um handler de `close` que
-   esconde a janela (Plano 6), ele não pode impedir a saída. O `quitAndInstall` chama
-   `app.quit()`, que emite `before-quit`.
-   - Esperado: o app fecha, instala em silêncio e abre de novo na versão nova, ainda logado e
-     com a mesma configuração.
-   - Teste na Task 2: `install calls quitAndInstall(true, true) only when an update is ready`.
+1. **"Reiniciar para atualizar" com a bandeja ativa.** O `close` do Plano 6 esconde a janela
+   até alguém chamar `allowQuit()`. No `quitAndInstall`, o `close` vem antes do `before-quit`.
+   - Esperado: o app fecha de verdade, instala em silêncio e abre de novo na versão nova, ainda
+     logado e com a mesma configuração.
+   - Testes na Task 2: `install calls quitAndInstall(true, true) only when an update is ready`
+     e `install calls beforeInstall before quitAndInstall`.
    - Roteiro manual da Task 7, passos 4 e 5.
 2. **Sem internet, repositório privado (404) ou limite da API do GitHub.**
    - Esperado: o app abre e funciona normalmente, sem nenhum erro na tela, e tenta de novo no
@@ -229,7 +248,18 @@ dos Planos 4, 5 e 6 (câmera, tela, bandeja e notificações). Nos arquivos que 
         `main/index.ts`, `ipc.ts` e o preload);
       - servidor: Tasks 5 e 6.
    3. Task 7 por último.
-4. No Windows, a primeira execução do electron-builder baixa o NSIS e o `winCodeSign` para o
+4. **Dependência do Plano 6** (bandeja e notificações). Antes das Tasks 1 e 2, confira se ele
+   já está na branch (existe `apps/desktop/src/main/closeToTray.ts`?).
+   - Se estiver:
+     - a Task 2 passa `beforeInstall: () => closeToTray.allowQuit()` ao `createUpdater`;
+     - a Task 1, Step 4, troca o ícone provisório da bandeja.
+   - Se não estiver:
+     - o `beforeInstall` fica de fora (o padrão não faz nada) e o Step 4 da Task 1 só gera os
+       PNGs;
+     - quem executar o Plano 6 depois precisa ligar o `allowQuit()` no `beforeInstall` do
+       `createUpdater` e usar `trayIconPath()` em vez do `drawTrayIcon`. Avise o usuário disso
+       no fim.
+5. No Windows, a primeira execução do electron-builder baixa o NSIS e o `winCodeSign` para o
    cache. Se aparecer `Cannot create symbolic link` / `O cliente não tem o privilégio
    necessário`, ative o Modo de Desenvolvedor do Windows ou rode o terminal como administrador
    uma vez. Não desligue `signAndEditExecutable`: é ele que grava o ícone e a versão no `.exe`.
@@ -242,14 +272,28 @@ dos Planos 4, 5 e 6 (câmera, tela, bandeja e notificações). Nos arquivos que 
 - Create:
   - `apps/desktop/electron-builder.yml`;
   - `apps/desktop/build/icon.svg`, `apps/desktop/build/icon.png` (gerado e versionado);
-  - `apps/desktop/scripts/render-icon.mjs`.
+  - `apps/desktop/resources/tray.png`, `tray@1.25x.png`, `tray@1.5x.png`, `tray@2x.png`
+    (gerados e versionados);
+  - `apps/desktop/scripts/render-icon.mjs`;
+  - `apps/desktop/src/main/trayIconPath.ts`, `apps/desktop/src/main/trayIconPath.test.ts`.
 - Modify: `apps/desktop/package.json`, `package.json` (raiz), `package-lock.json`
+- Só com o Plano 6 na branch:
+  - Modify: `apps/desktop/src/main/tray.ts`;
+  - Delete: `apps/desktop/src/main/trayIcon.ts`, `apps/desktop/src/main/trayIcon.test.ts`.
 
 **Interfaces:**
 - Produces:
   - `npm run dist -w @discordia/desktop` → `apps/desktop/release/Discordia-Setup-<versão>.exe`
     (sem publicar);
-  - `npm run icon -w @discordia/desktop` → regenera `build/icon.png`;
+  - `npm run icon -w @discordia/desktop` → regenera `build/icon.png` e os `resources/tray*.png`;
+  - o caminho do ícone da bandeja:
+
+```ts
+// main/trayIconPath.ts
+/** Empacotado: `<resourcesPath>/tray.png`. Em desenvolvimento: `<appPath>/resources/tray.png`. */
+export function trayIconPath(p: { isPackaged: boolean; resourcesPath: string; appPath: string }): string;
+```
+
   - `electron-builder.yml` com o bloco `publish`. A Task 2 precisa do `app-update.yml` que ele
     gera; a Task 3 acrescenta `protocols`.
 
@@ -262,6 +306,7 @@ dos Planos 4, 5 e 6 (câmera, tela, bandeja e notificações). Nos arquivos que 
 | `directories` | `output: release`, `buildResources: build` |
 | `files` | `out/**/*`, `package.json` |
 | `asar` | `true` |
+| `extraResources` | `[{ from: resources, to: ., filter: ['tray*.png'] }]` |
 | `npmRebuild` | `false` (não há módulo nativo no app) |
 | `electronLanguages` | `[pt-BR, en-US]` |
 | `electronFuses` | `runAsNode: false`, `enableNodeOptionsEnvironmentVariable: false`, `enableNodeCliInspectArguments: false`, `onlyLoadAppFromAsar: true` |
@@ -280,7 +325,8 @@ dos Planos 4, 5 e 6 (câmera, tela, bandeja e notificações). Nos arquivos que 
   - SVG quadrado com cantos arredondados, fundo `#15121c` (`night-900`) e símbolo em
     `#f2c14e` (`marigold-400`): um balão de fala com ondas de som;
   - legível em 16 px;
-  - o `render-icon.mjs` lê `build/icon.svg` e grava `build/icon.png` em 512×512.
+  - o `render-icon.mjs` lê `build/icon.svg` e grava `build/icon.png` em 512×512 e os quatro
+    `resources/tray*.png` (16, 20, 24 e 32 px).
 - Se a versão instalada do electron-builder não tiver `electronFuses`, aplicar os mesmos fuses
   num hook `afterPack` com `@electron/fuses`.
 
@@ -299,8 +345,26 @@ dos Planos 4, 5 e 6 (câmera, tela, bandeja e notificações). Nos arquivos que 
   - Run `npm run dev -w @discordia/desktop`: o app abre e faz login como antes.
   - Commit `chore(desktop): keep only runtime dependencies in dependencies`.
 - [ ] **Step 3:** Criar o SVG e o `render-icon.mjs`. Run `npm run icon -w @discordia/desktop`:
-  o `build/icon.png` tem 512×512. Commit `feat(desktop): add app icon`.
-- [ ] **Step 4:** Criar o `electron-builder.yml` e o script `dist`.
+  - o `build/icon.png` tem 512×512;
+  - os `resources/tray*.png` têm 16, 20, 24 e 32 px, e o de 16 px continua legível.
+
+  Commit `feat(desktop): add app and tray icons`.
+- [ ] **Step 4: Caminho do ícone da bandeja.**
+  - Teste que falha (`trayIconPath.test.ts`):
+    - `uses resourcesPath when packaged`: `{ isPackaged: true, resourcesPath: 'C:\\App\\resources',
+      appPath: 'x' }` → `join('C:\\App\\resources', 'tray.png')`;
+    - `uses the app folder in development`: `{ isPackaged: false, resourcesPath: 'x', appPath:
+      'C:\\dev\\apps\\desktop' }` → `join('C:\\dev\\apps\\desktop', 'resources', 'tray.png')`.
+  - Run `npx vitest run apps/desktop` → FAIL. Implementar. Run de novo → PASS.
+  - Se o Plano 6 estiver na branch:
+    - no `tray.ts`, trocar a imagem montada com o `drawTrayIcon` por
+      `nativeImage.createFromPath(trayIconPath({ isPackaged: app.isPackaged, resourcesPath:
+      process.resourcesPath, appPath: app.getAppPath() }))`;
+    - apagar o `trayIcon.ts` e o `trayIcon.test.ts`;
+    - em `npm run dev`, o ícone novo aparece na bandeja, nítido em 100% e 150% de escala.
+  - Run `npx vitest run apps/desktop && npm run typecheck && npm run lint` → PASS.
+  - Commit `feat(desktop): use the generated tray icon`.
+- [ ] **Step 5:** Criar o `electron-builder.yml` e o script `dist`.
   - Run `npm run dist -w @discordia/desktop` → gera `release/Discordia-Setup-0.1.0.exe`.
   - Run `npx @electron/asar list apps/desktop/release/win-unpacked/resources/app.asar`:
     - tem `\out\main\index.js` e `\package.json`;
@@ -308,7 +372,8 @@ dos Planos 4, 5 e 6 (câmera, tela, bandeja e notificações). Nos arquivos que 
   - Run `npx @electron/fuses read --app apps/desktop/release/win-unpacked/Discordia.exe`:
     `RunAsNode` está desligado.
   - Conferir que `release/win-unpacked/resources/app-update.yml` existe com `owner: oguguca`.
-- [ ] **Step 5: Verificação manual** contra a API e o LiveKit locais. O build sem
+  - Conferir que `release/win-unpacked/resources/` tem os quatro `tray*.png`.
+- [ ] **Step 6: Verificação manual** contra a API e o LiveKit locais. O build sem
   `MAIN_VITE_API_URL` aponta para `http://localhost:4000`, e o `CORS_ORIGINS` de
   desenvolvimento já inclui `app://discordia`.
   1. Executar o instalador:
@@ -322,7 +387,7 @@ dos Planos 4, 5 e 6 (câmera, tela, bandeja e notificações). Nos arquivos que 
   5. Desinstalar por "Adicionar ou remover programas":
      - os atalhos somem;
      - `%APPDATA%\Discordia` continua lá.
-- [ ] **Step 6:** Commit `build(desktop): add NSIS installer`.
+- [ ] **Step 7:** Commit `build(desktop): add NSIS installer`.
 
 ---
 
@@ -380,6 +445,8 @@ export function createUpdater(deps: {
   backend: UpdaterBackend;
   enabled: boolean; // app.isPackaged
   onStatus(status: UpdateStatus): void;
+  /** Chamado logo antes do quitAndInstall; com o Plano 6, `() => closeToTray.allowQuit()`. Padrão: não faz nada. */
+  beforeInstall?(): void;
   log?(message: string, error?: unknown): void; // padrão: console.error
 }): Updater;
 
@@ -393,11 +460,13 @@ export function UpdateNotice(): JSX.Element | null;
   - ouve `update-downloaded` (status `ready`) e `error` (só log).
 - Com `enabled: false`, `start` não faz nada e o status fica `idle`.
 - Toda chamada a `checkForUpdates` tem `.catch` com log. Nenhuma rejeição escapa.
-- `install`: só com status `ready`, e chama `quitAndInstall(true, true)` (instala em silêncio e
-  abre o app de novo).
+- `install`: só com status `ready`. Chama `beforeInstall()` e depois `quitAndInstall(true, true)`
+  (instala em silêncio e abre o app de novo).
 - `index.ts`:
   - depois de criar a janela: `createUpdater({ backend: autoUpdater, enabled: app.isPackaged,
     onStatus: (s) => mainWindow?.webContents.send(IpcChannel.updaterStatus, s) })` e `start()`;
+  - com o Plano 6 na branch, passa também `beforeInstall: () => closeToTray.allowQuit()` (veja
+    "Antes de executar", item 4);
   - no `will-quit`: `stop()`.
 - Os handlers novos do `ipc.ts` validam o remetente com `assertTrusted`, como os outros.
 - `UpdateNotice`:
@@ -427,6 +496,8 @@ export function UpdateNotice(): JSX.Element | null;
     - após um intervalo, chama `checkForUpdates` de novo.
   - `install calls quitAndInstall(true, true) only when an update is ready`: antes do
     `update-downloaded`, nenhuma chamada; depois, exatamente `(true, true)`.
+  - `install calls beforeInstall before quitAndInstall`: a ordem registrada é `['beforeInstall',
+    'quitAndInstall']`; sem `beforeInstall` nas deps, `install` funciona do mesmo jeito.
 - [ ] **Step 2:** Run `npx vitest run apps/desktop` → FAIL.
 - [ ] **Step 3:** Implementar o `updater.ts` e ligar no `index.ts`, no `ipc.ts`, no
   `common/ipc.ts` e no preload.
@@ -491,7 +562,8 @@ export function useInviteDeepLink(): void;
 - `index.ts`:
   - no `start()`, antes da janela: `deepLinks.handleArgv(process.argv)`;
   - no `second-instance`, o handler passa a usar `(event, argv)` e chama
-    `deepLinks.handleArgv(argv)` antes de mostrar e focar a janela (como já faz);
+    `deepLinks.handleArgv(argv)` antes de mostrar e focar a janela (como já faz, ou com o
+    `showWindow` do Plano 6, se ele estiver na branch);
   - `notify` → `mainWindow?.webContents.send(IpcChannel.deepLinkInvite)`.
 - O link chega só como sinal. O código atravessa o IPC só no `takeInvite`, que valida o
   remetente.
@@ -891,7 +963,8 @@ Dockerfile:
 4. Publicar a versão seguinte e abrir o app:
    - em até ~1 min aparece "A versão X do Discordia está pronta.";
    - "Depois" esconde o aviso;
-   - "Reiniciar para atualizar" fecha, instala e reabre;
+   - "Reiniciar para atualizar" fecha de verdade (não fica escondido na bandeja), instala e
+     reabre;
    - Configurações mostra a versão nova, e a sessão, a URL da API e o atalho de mutar
      continuam.
 5. Com uma atualização baixada, sair pelo menu da bandeja (ou fechar, se não houver bandeja):
