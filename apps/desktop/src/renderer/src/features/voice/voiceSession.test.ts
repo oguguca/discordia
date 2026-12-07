@@ -1,5 +1,5 @@
 import type { ChannelView } from '@discordia/shared';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
  * Corridas do `join` enquanto a sala antiga ainda está fechando. O `Room` do LiveKit é
@@ -16,8 +16,26 @@ const lk = vi.hoisted(() => {
     remoteParticipants = new Map<string, never>();
     handlers = new Map<string, () => void>();
     attributes: Record<string, string>[] = [];
+    micTrack = {
+      processor: undefined as { name: string } | undefined,
+      noiseSuppression: false,
+      mediaStreamTrack: {
+        getSettings: () => ({ noiseSuppression: this.micTrack.noiseSuppression }),
+      },
+      applyConstraints: vi.fn(async (c: { noiseSuppression: boolean }) => {
+        this.micTrack.noiseSuppression = c.noiseSuppression;
+      }),
+      getProcessor: () => this.micTrack.processor,
+      setProcessor: vi.fn(async (processor: { name: string }) => {
+        this.micTrack.processor = processor;
+      }),
+      stopProcessor: vi.fn(async () => {
+        this.micTrack.processor = undefined;
+      }),
+    };
     localParticipant = {
       isMicrophoneEnabled: false,
+      getTrackPublication: () => ({ audioTrack: this.micTrack }),
       setMicrophoneEnabled: async (enabled: boolean) => {
         this.localParticipant.isMicrophoneEnabled = enabled;
       },
@@ -55,9 +73,20 @@ vi.mock('livekit-client', () => ({
     Reconnected: 'reconnected',
     Disconnected: 'disconnected',
     ParticipantConnected: 'participantConnected',
+    LocalTrackPublished: 'localTrackPublished',
   },
+  Track: { Source: { Microphone: 'microphone' } },
   DisconnectReason: { CLIENT_INITIATED: 1, DUPLICATE_IDENTITY: 2, ROOM_DELETED: 5 },
 }));
+
+vi.mock('./noiseFilter', async () => {
+  const { processorName } = await import('./noiseSettings');
+  return {
+    createVoiceProcessor: (settings: Parameters<typeof processorName>[0]) => ({
+      name: processorName(settings),
+    }),
+  };
+});
 
 vi.mock('../../lib/api', () => ({ api: { request: lk.request } }));
 
@@ -192,5 +221,77 @@ describe('voiceSession after the page reload and reconnects', () => {
     roomX.handlers.get('reconnected')?.();
 
     expect(roomX.attributes).toEqual([{ deafened: '1' }]);
+  });
+});
+
+describe('voiceSession noise filter', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('sets the processor when the mic track is published', async () => {
+    const { roomX } = await setup();
+
+    roomX.handlers.get('localTrackPublished')?.();
+    await settle();
+
+    expect(roomX.micTrack.setProcessor).toHaveBeenCalledOnce();
+    expect(roomX.micTrack.stopProcessor).not.toHaveBeenCalled();
+  });
+
+  it('does not rebuild a processor that is already right after a republish', async () => {
+    const { roomX } = await setup();
+    roomX.handlers.get('localTrackPublished')?.();
+    await settle();
+
+    roomX.handlers.get('localTrackPublished')?.();
+    await settle();
+
+    expect(roomX.micTrack.setProcessor).toHaveBeenCalledOnce();
+  });
+
+  it('stops the processor when the filter and the gate are both off, and sets it again on', async () => {
+    const { voiceSession, roomX } = await setup();
+    roomX.handlers.get('localTrackPublished')?.();
+    await settle();
+    vi.useFakeTimers();
+
+    voiceSession.updateNoise({ gateDb: null });
+    await vi.advanceTimersByTimeAsync(250);
+    expect(roomX.micTrack.setProcessor).toHaveBeenCalledTimes(2);
+
+    voiceSession.toggleNoiseFilter();
+    await vi.advanceTimersByTimeAsync(250);
+    expect(roomX.micTrack.stopProcessor).toHaveBeenCalledOnce();
+    expect(roomX.micTrack.processor).toBeUndefined();
+    expect(roomX.micTrack.applyConstraints).toHaveBeenCalledWith({ noiseSuppression: true });
+
+    voiceSession.toggleNoiseFilter();
+    await vi.advanceTimersByTimeAsync(250);
+    expect(roomX.micTrack.setProcessor).toHaveBeenCalledTimes(3);
+    expect(roomX.micTrack.applyConstraints).toHaveBeenLastCalledWith({ noiseSuppression: false });
+  });
+
+  it('applies only the last change of a burst', async () => {
+    const { voiceSession, roomX } = await setup();
+    vi.useFakeTimers();
+
+    voiceSession.updateNoise({ gateDb: -40 });
+    voiceSession.updateNoise({ gateDb: -30 });
+    await vi.advanceTimersByTimeAsync(250);
+
+    expect(roomX.micTrack.setProcessor).toHaveBeenCalledOnce();
+  });
+
+  it('drops the pending change when leaving the call', async () => {
+    const { voiceSession, roomX } = await setup();
+    vi.useFakeTimers();
+
+    voiceSession.updateNoise({ gateDb: -30 });
+    await voiceSession.leave();
+    await vi.advanceTimersByTimeAsync(250);
+
+    expect(roomX.micTrack.setProcessor).not.toHaveBeenCalled();
+    expect(voiceSession.get().noise.gateDb).toBe(-30);
   });
 });

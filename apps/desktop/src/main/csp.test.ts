@@ -10,6 +10,16 @@ function directive(csp: string, name: string): string[] {
 }
 
 describe('buildCsp', () => {
+  it.each([false, true])('allows WebAssembly in script-src (dev: %s)', (dev) => {
+    const csp = buildCsp({
+      apiUrl: 'http://localhost:4000',
+      mediaUrls: [],
+      dev,
+      devServerUrl: 'http://localhost:5180',
+    });
+    expect(directive(csp, 'script-src')).toContain("'wasm-unsafe-eval'");
+  });
+
   it('allows api http and ws origins', () => {
     const csp = buildCsp({ apiUrl: 'http://localhost:4000', mediaUrls: [], dev: false });
     expect(directive(csp, 'connect-src')).toEqual(
@@ -47,7 +57,7 @@ describe('buildCsp', () => {
 
   it('prod has no unsafe-inline scripts', () => {
     const csp = buildCsp({ apiUrl: 'http://localhost:4000', mediaUrls: [], dev: false });
-    expect(directive(csp, 'script-src')).toEqual(["'self'"]);
+    expect(directive(csp, 'script-src')).toEqual(["'self'", "'wasm-unsafe-eval'"]);
     expect(directive(csp, 'object-src')).toEqual(["'none'"]);
   });
 
