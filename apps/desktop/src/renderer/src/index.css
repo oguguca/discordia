@@ -12,10 +12,13 @@
   --color-night-700: #282236;
   --color-night-600: #3a3349;
   --color-night-500: #514868;
+  /* Borda de controles: 3,2:1 sobre night-900, o mínimo para o limite de um campo ser visível */
+  --color-night-400: #6b6185;
 
   --color-chalk-100: #ece8f4;
   --color-chalk-300: #a59fb5;
-  --color-chalk-500: #6f6882;
+  /* Texto terciário: 5,2:1 sobre night-900 (o anterior, #6f6882, ficava em 3,5:1) */
+  --color-chalk-500: #8a84a0;
 
   /* Cravo: a luz de "no ar" */
   --color-marigold-300: #f7d683;
@@ -27,6 +30,11 @@
   --color-coral-400: #ff7b7b;
   --color-sky-400: #7fb4ff;
   --color-rose-400: #f08cc0;
+}
+
+:root {
+  /* Controles nativos (caixa de seleção, barra de rolagem) desenhados no tema escuro */
+  color-scheme: dark;
 }
 
 html,

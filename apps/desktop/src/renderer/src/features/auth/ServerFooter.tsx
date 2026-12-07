@@ -13,7 +13,7 @@ export function ServerFooter() {
         to="/settings"
         className="text-chalk-300 underline underline-offset-2 hover:text-chalk-100"
       >
-        Alterar
+        Alterar…
       </Link>
     </p>
   );
