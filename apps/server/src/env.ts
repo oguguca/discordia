@@ -21,6 +21,12 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
+  // LiveKit (voz). Em desenvolvimento valem os valores do `livekit-server --dev`.
+  LIVEKIT_URL: z
+    .string()
+    .regex(/^wss?:\/\/\S+$/, 'LIVEKIT_URL precisa começar com ws:// ou wss://'),
+  LIVEKIT_API_KEY: z.string().min(1, 'LIVEKIT_API_KEY é obrigatória'),
+  LIVEKIT_API_SECRET: z.string().min(1, 'LIVEKIT_API_SECRET é obrigatória'),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -7,6 +7,8 @@ import request from 'supertest';
 import { createApp } from '../src/app';
 import { loadEnv } from '../src/env';
 import { createPrisma } from '../src/lib/prisma';
+import { createVoiceService } from '../src/modules/voice/voice.service';
+import { createFakeLiveKit } from './fakeLiveKit';
 import { createFakeRealtime } from './fakeRealtime';
 import { TEST_SCHEMA, testDatabaseUrl } from './testEnv';
 
@@ -17,11 +19,17 @@ export function createTestContext() {
     DATABASE_URL: testDatabaseUrl(),
     DATABASE_SCHEMA: TEST_SCHEMA,
     UPLOADS_DIR: mkdtempSync(join(tmpdir(), 'discordia-uploads-')),
+    // Os valores do `livekit-server --dev` (o LiveKit em si é o fake).
+    LIVEKIT_URL: 'ws://localhost:7880',
+    LIVEKIT_API_KEY: 'devkey',
+    LIVEKIT_API_SECRET: 'secret',
   });
   const prisma = createPrisma(env);
   const realtime = createFakeRealtime();
-  const app = createApp({ prisma, env, realtime });
-  return { env, prisma, app, realtime };
+  const livekit = createFakeLiveKit();
+  const voice = createVoiceService({ prisma, env, realtime, livekit });
+  const app = createApp({ prisma, env, realtime, voice });
+  return { env, prisma, app, realtime, livekit, voice };
 }
 
 type TestPrisma = ReturnType<typeof createTestContext>['prisma'];

@@ -18,21 +18,26 @@ import { serversRoutes } from './modules/servers/servers.routes';
 import { createServersService } from './modules/servers/servers.service';
 import { usersRoutes } from './modules/users/users.routes';
 import { createUsersService } from './modules/users/users.service';
+import { voiceRoutes } from './modules/voice/voice.routes';
+import type { VoiceService } from './modules/voice/voice.service';
 import type { Realtime } from './realtime';
 
 export interface AppDeps {
   prisma: PrismaClient;
   env: Env;
   realtime: Realtime;
+  voice: VoiceService;
 }
 
-export function createApp({ prisma, env, realtime }: AppDeps): Express {
+export function createApp({ prisma, env, realtime, voice }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
   if (env.TRUST_PROXY) app.set('trust proxy', 1);
 
   app.use(helmet());
   app.use(cors({ origin: env.CORS_ORIGINS }));
+  // Antes do express.json e do requireAuth geral (veja voiceRoutes).
+  app.use('/voice', voiceRoutes(voice, env));
   app.use(express.json({ limit: '100kb' }));
 
   app.get('/health', (_req, res) => {

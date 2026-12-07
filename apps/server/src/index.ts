@@ -2,6 +2,8 @@ import { createServer } from 'node:http';
 import { createApp } from './app';
 import { loadEnv } from './env';
 import { createPrisma } from './lib/prisma';
+import { createLiveKitRooms } from './modules/voice/livekit';
+import { createVoiceService } from './modules/voice/voice.service';
 import { attachRealtime } from './realtime';
 
 const env = loadEnv();
@@ -10,7 +12,8 @@ const prisma = createPrisma(env);
 // não é `/socket.io/`. Registrado depois, o Express responderia também ao polling do Socket.IO.
 const server = createServer((req, res) => app(req, res));
 const realtime = attachRealtime(server, { prisma, env });
-const app = createApp({ prisma, env, realtime });
+const voice = createVoiceService({ prisma, env, realtime, livekit: createLiveKitRooms(env) });
+const app = createApp({ prisma, env, realtime, voice });
 
 server.listen(env.PORT, () => {
   console.log(`Discordia API ouvindo em http://localhost:${env.PORT}`);
