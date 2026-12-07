@@ -1,6 +1,7 @@
 import type { Server as HttpServer } from 'node:http';
 import type { ClientToServerEvents, ServerToClientEvents } from '@discordia/shared';
 import { Server } from 'socket.io';
+import { z } from 'zod';
 import type { Env } from '../env';
 import type { PrismaClient } from '../lib/prisma';
 import { verifyAccessToken } from '../modules/auth/tokens';
@@ -29,6 +30,9 @@ const SERVER_ROOM_PREFIX = 'server:';
 const serverRoom = (serverId: string) => `${SERVER_ROOM_PREFIX}${serverId}`;
 const userRoom = (userId: string) => `user:${userId}`;
 
+/** O payload vem do cliente: não confia no tipo declarado no contrato. */
+const typingPayload = z.object({ channelId: z.string().min(1) });
+
 export function attachRealtime(
   httpServer: HttpServer,
   { prisma, env }: { prisma: PrismaClient; env: Env },
@@ -37,6 +41,26 @@ export function attachRealtime(
     cors: { origin: env.CORS_ORIGINS },
   });
   const presence = createPresence();
+
+  /** Repassa aos outros membros; canal de voz, alheio ou inexistente é ignorado em silêncio. */
+  async function relayTyping(userId: string, payload: unknown) {
+    const parsed = typingPayload.safeParse(payload);
+    if (!parsed.success) return;
+    const { channelId } = parsed.data;
+    try {
+      const channel = await prisma.channel.findFirst({
+        where: { id: channelId, type: 'TEXT', server: { members: { some: { userId } } } },
+        select: { serverId: true },
+      });
+      if (!channel) return;
+      // Exclui todas as conexões de quem digita (outras janelas dele também).
+      io.to(serverRoom(channel.serverId))
+        .except(userRoom(userId))
+        .emit('typing', { channelId, userId });
+    } catch (err) {
+      console.error(err);
+    }
+  }
 
   // A busca no banco fica no middleware: quando o cliente recebe o `connect`, o socket já
   // está em todas as salas.
@@ -72,6 +96,10 @@ export function attachRealtime(
     if (presence.connect(userId) && rooms.length > 0) {
       io.to(rooms).emit('presence:update', { userId, online: true });
     }
+
+    socket.on('typing:start', (payload: unknown) => {
+      void relayTyping(userId, payload);
+    });
 
     // Em `disconnecting` o socket ainda está nas salas, inclusive nas que entrou depois.
     socket.on('disconnecting', () => {

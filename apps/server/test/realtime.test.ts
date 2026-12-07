@@ -127,3 +127,68 @@ describe('presence', () => {
     expect(realtime.isOnline(bia.user.id)).toBe(false);
   });
 });
+
+describe('typing', () => {
+  /** Junta os `typing` que o socket recebe. */
+  function collectTyping(socket: ClientSocket) {
+    const received: Payload<'typing'>[] = [];
+    socket.on('typing', (p) => received.push(p));
+    return received;
+  }
+
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 300));
+
+  it('relays typing to other members only', async () => {
+    const ana = await signUp(app, 'Ana');
+    const bia = await signUp(app, 'Bia');
+    const caio = await signUp(app, 'Caio');
+    const server = await createServerWith(ana.user.id, bia.user.id);
+    await createServerWith(caio.user.id);
+    const channel = await prisma.channel.create({
+      data: { serverId: server.id, name: 'geral', type: 'TEXT' },
+    });
+    const [anaSocket, biaSocket, caioSocket] = await Promise.all([
+      connect(ana.token),
+      connect(bia.token),
+      connect(caio.token),
+    ]);
+    const anaReceived = collectTyping(anaSocket);
+    const caioReceived = collectTyping(caioSocket);
+
+    const relayed = waitFor(biaSocket, 'typing');
+    anaSocket.emit('typing:start', { channelId: channel.id });
+    expect(await relayed).toEqual({ channelId: channel.id, userId: ana.user.id });
+
+    await settle();
+    expect(anaReceived).toEqual([]);
+    expect(caioReceived).toEqual([]);
+  });
+
+  it('ignores typing for channels the user is not a member of', async () => {
+    const ana = await signUp(app, 'Ana');
+    const bia = await signUp(app, 'Bia');
+    const caio = await signUp(app, 'Caio');
+    const server = await createServerWith(ana.user.id, bia.user.id);
+    const [text, voice] = await Promise.all([
+      prisma.channel.create({ data: { serverId: server.id, name: 'geral', type: 'TEXT' } }),
+      prisma.channel.create({ data: { serverId: server.id, name: 'Geral', type: 'VOICE' } }),
+    ]);
+    const [anaSocket, biaSocket, caioSocket] = await Promise.all([
+      connect(ana.token),
+      connect(bia.token),
+      connect(caio.token),
+    ]);
+    const anaReceived = collectTyping(anaSocket);
+
+    caioSocket.emit('typing:start', { channelId: text.id });
+    biaSocket.emit('typing:start', { channelId: voice.id });
+    biaSocket.emit('typing:start', { channelId: 'nao-existe' });
+    // Um evento válido depois dos ignorados, para saber que eles já foram processados.
+    const valid = waitFor(anaSocket, 'typing');
+    biaSocket.emit('typing:start', { channelId: text.id });
+    await valid;
+    await settle();
+
+    expect(anaReceived).toEqual([{ channelId: text.id, userId: bia.user.id }]);
+  });
+});
