@@ -1,3 +1,4 @@
+import { INVITE_CODE_LENGTH } from '@discordia/shared';
 import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Button } from '../../components/Button';
@@ -34,7 +35,7 @@ function JoinServerForm({ onClose }: { onClose(): void }) {
     e.preventDefault();
     const code = parseInviteCode(String(new FormData(e.currentTarget).get('invite') ?? ''));
     if (!code) {
-      setError('Confira o convite: o código tem 8 letras e números.');
+      setError(`Confira o convite: o código tem ${INVITE_CODE_LENGTH} letras e números.`);
       return;
     }
     setError(undefined);

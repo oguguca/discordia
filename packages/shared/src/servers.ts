@@ -3,6 +3,8 @@ import { channelView } from './channels';
 import { publicUser } from './users';
 
 export const INVITE_CODE_LENGTH = 8;
+/** Sem O, 0, I e 1, que se confundem ao ditar ou copiar à mão. */
+export const INVITE_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 export const serverName = z
   .string()
