@@ -1,3 +1,6 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { AuthUser, ServerDetail } from '@discordia/shared';
 import type { Express } from 'express';
 import request from 'supertest';
@@ -13,6 +16,7 @@ export function createTestContext() {
     NODE_ENV: 'test',
     DATABASE_URL: testDatabaseUrl(),
     DATABASE_SCHEMA: TEST_SCHEMA,
+    UPLOADS_DIR: mkdtempSync(join(tmpdir(), 'discordia-uploads-')),
   });
   const prisma = createPrisma(env);
   const realtime = createFakeRealtime();

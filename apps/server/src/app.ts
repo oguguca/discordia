@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import cors from 'cors';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
@@ -11,6 +12,8 @@ import { invitesRoutes } from './modules/invites/invites.routes';
 import { createInvitesService } from './modules/invites/invites.service';
 import { serversRoutes } from './modules/servers/servers.routes';
 import { createServersService } from './modules/servers/servers.service';
+import { usersRoutes } from './modules/users/users.routes';
+import { createUsersService } from './modules/users/users.service';
 import type { Realtime } from './realtime';
 
 export interface AppDeps {
@@ -32,6 +35,16 @@ export function createApp({ prisma, env, realtime }: AppDeps): Express {
     res.json({ ok: true });
   });
 
+  // Avatares. O app roda em outra origem, então libera o CORP (o helmet põe same-origin). O nome
+  // do arquivo muda a cada troca, então o cache longo é seguro.
+  app.use(
+    '/uploads',
+    express.static(resolve(env.UPLOADS_DIR), {
+      maxAge: '1d',
+      setHeaders: (res) => res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'),
+    }),
+  );
+
   app.use('/auth', authRoutes(createAuthService(prisma, env), env));
 
   const authenticated = requireAuth(env);
@@ -39,6 +52,7 @@ export function createApp({ prisma, env, realtime }: AppDeps): Express {
   const invites = createInvitesService(prisma, env, realtime);
   app.use('/servers', authenticated, serversRoutes(servers, invites));
   app.use('/invites', authenticated, invitesRoutes(invites));
+  app.use('/users', authenticated, usersRoutes(createUsersService(prisma, env, realtime)));
 
   app.use(() => {
     throw new HttpError(404, 'NOT_FOUND', 'Rota não encontrada');
