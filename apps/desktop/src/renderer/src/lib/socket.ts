@@ -4,12 +4,15 @@ import { io, type Socket } from 'socket.io-client';
 import { sessionStore } from '../features/auth/sessionStore';
 import { api, loadedApiUrl } from './api';
 import { ApiError } from './apiClient';
+import { connectErrorAction } from './connectError';
 import { queryClient } from './queryClient';
 
 export type AppSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
 /** Espera para tentar de novo quando o refresh falha por falta de conexão. */
 const OFFLINE_RETRY_MS = 5000;
+/** Espera para tentar de novo quando o handshake é recusado e o Socket.IO desiste do socket. */
+const HANDSHAKE_RETRY_MS = 5000;
 
 let socket: AppSocket | null = null;
 
@@ -36,8 +39,17 @@ export function connectSocket(): AppSocket {
   });
 
   s.on('connect_error', (err) => {
-    // API fora do ar: o próprio Socket.IO tenta de novo. Token recusado: só nós.
-    if (err.message !== 'UNAUTHORIZED') return;
+    const action = connectErrorAction(err.message, s.active);
+    // socket ativo (API fora do ar): o próprio Socket.IO tenta de novo
+    if (action === 'wait') return;
+    if (action === 'retry-later') {
+      // handshake recusado: o Socket.IO destruiu o socket e não tenta mais; reabrimos nós
+      // após disconnectSocket() (logout) o socket deixa de ser o atual e nada reconecta
+      setTimeout(() => {
+        if (isCurrent()) s.connect();
+      }, HANDSHAKE_RETRY_MS);
+      return;
+    }
     if (refreshedSinceConnect) {
       // nem o token recém-renovado passou
       sessionStore.signOut('Sua sessão expirou. Entre de novo.');
