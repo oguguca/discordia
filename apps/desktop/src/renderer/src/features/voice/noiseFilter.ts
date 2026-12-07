@@ -40,18 +40,32 @@ async function addModule(ctx: BaseAudioContext, url: string): Promise<void> {
   loaded.add(url);
 }
 
+/** Os dois modelos esperam 48 kHz; o contexto do LiveKit segue a taxa da saída (44,1 kHz é comum). */
+const SAMPLE_RATE = 48_000;
+
+/** Nome de um processador cuja reconstrução falhou: nunca bate com o pedido, então é refeito. */
+export const FAILED_PROCESSOR_NAME = 'voice:failed';
+
+/**
+ * Cria o processador. Ele usa um `AudioContext` próprio a 48 kHz (o Chromium reamostra a
+ * faixa do microfone na entrada) e o fecha no `destroy`. `onFailure` roda quando uma
+ * reconstrução feita pelo LiveKit (troca de microfone) falha; a faixa passa a sair sem
+ * processamento e quem chamou deve tentar de novo.
+ */
 export function createVoiceProcessor(
   settings: NoiseSettings,
+  onFailure?: () => void,
 ): TrackProcessor<Track.Kind.Audio, AudioProcessorOptions> {
   const nodes: AudioNode[] = [];
   const model = settings.enabled ? settings.model : null;
+  let ctx: AudioContext | undefined;
 
   const processor: TrackProcessor<Track.Kind.Audio, AudioProcessorOptions> = {
     name: processorName(settings) ?? 'voice:none',
     processedTrack: undefined,
     async init(opts) {
       try {
-        await build(opts);
+        await build(opts.track);
       } catch (err) {
         // o LiveKit não destrói um processador cujo `init` falhou
         await processor.destroy();
@@ -60,7 +74,14 @@ export function createVoiceProcessor(
     },
     async restart(opts) {
       await processor.destroy();
-      await processor.init(opts);
+      try {
+        await processor.init(opts);
+      } catch (err) {
+        // sem `processedTrack` o LiveKit envia a faixa crua, e o nome novo força a refazer
+        console.error('Falha ao reconstruir a supressão de ruído', err);
+        processor.name = FAILED_PROCESSOR_NAME;
+        onFailure?.();
+      }
     },
     async destroy() {
       for (const node of nodes) {
@@ -70,26 +91,31 @@ export function createVoiceProcessor(
       nodes.length = 0;
       processor.processedTrack?.stop();
       processor.processedTrack = undefined;
+      const closing = ctx;
+      ctx = undefined;
+      await closing?.close().catch(() => {});
     },
   };
 
-  async function build({ track, audioContext: ctx }: AudioProcessorOptions): Promise<void> {
-    if (ctx.state !== 'running') await ctx.resume();
-    let last: AudioNode = ctx.createMediaStreamSource(new MediaStream([track]));
+  async function build(track: MediaStreamTrack): Promise<void> {
+    const context = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: 'interactive' });
+    ctx = context;
+    if (context.state !== 'running') await context.resume();
+    let last: AudioNode = context.createMediaStreamSource(new MediaStream([track]));
     nodes.push(last);
     if (model) {
       const wasmBinary = await loadWasm(model);
-      await addModule(ctx, model === 'rnnoise' ? rnnoiseWorkletUrl : gtcrnWorkletUrl);
+      await addModule(context, model === 'rnnoise' ? rnnoiseWorkletUrl : gtcrnWorkletUrl);
       const node =
         model === 'rnnoise'
-          ? new RnnoiseWorkletNode(ctx, { wasmBinary, maxChannels: 1 })
-          : new GtcrnWorkletNode(ctx, { wasmBinary, maxChannels: 1 });
+          ? new RnnoiseWorkletNode(context, { wasmBinary, maxChannels: 1 })
+          : new GtcrnWorkletNode(context, { wasmBinary, maxChannels: 1 });
       last = last.connect(node);
       nodes.push(node);
     }
     if (settings.gateDb !== null) {
-      await addModule(ctx, gateWorkletUrl);
-      const gate = new NoiseGateWorkletNode(ctx, {
+      await addModule(context, gateWorkletUrl);
+      const gate = new NoiseGateWorkletNode(context, {
         openThreshold: settings.gateDb,
         closeThreshold: settings.gateDb - 6,
         holdMs: 300,
@@ -98,7 +124,7 @@ export function createVoiceProcessor(
       last = last.connect(gate);
       nodes.push(gate);
     }
-    const destination = ctx.createMediaStreamDestination();
+    const destination = context.createMediaStreamDestination();
     last.connect(destination);
     nodes.push(destination);
     processor.processedTrack = destination.stream.getAudioTracks()[0];
