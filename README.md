@@ -51,6 +51,27 @@ A segunda instância usa outra pasta de dados (`%APPDATA%\Discordia-b`), então 
 entrar com outro usuário no mesmo PC. A URL da API pode ser trocada na tela "Servidor" do
 app.
 
+## Voz em desenvolvimento
+
+A voz usa um servidor LiveKit local. Na primeira vez, baixe o executável para `tools/` (fora
+do Git):
+
+```bash
+npm run livekit:download
+```
+
+Depois, suba nesta ordem, cada um no seu terminal:
+
+```bash
+npm run livekit                      # 1. LiveKit em ws://localhost:7880 (chave devkey, segredo secret)
+npm run dev -w @discordia/server     # 2. API (recebe os webhooks do LiveKit)
+npm run dev -w @discordia/desktop    # 3. app
+```
+
+O `livekit.dev.yaml` manda os webhooks do LiveKit para `http://localhost:4000/voice/webhook`.
+O `apps/server/.env` precisa de `LIVEKIT_URL`, `LIVEKIT_API_KEY` e `LIVEKIT_API_SECRET` (os
+valores do `.env.example` já são os do LiveKit de desenvolvimento).
+
 ## Comandos
 
 ```bash

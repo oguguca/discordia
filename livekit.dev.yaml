@@ -1,0 +1,7 @@
+# LiveKit de desenvolvimento (npm run livekit). O --dev já configura a chave devkey com o
+# segredo secret e a porta 7880; aqui só entra o webhook para a API local.
+webhook:
+  # Assina os webhooks; precisa ser uma das chaves do LiveKit.
+  api_key: devkey
+  urls:
+    - http://localhost:4000/voice/webhook
