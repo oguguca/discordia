@@ -5,3 +5,4 @@ export * from './messages';
 export * from './realtime';
 export * from './servers';
 export * from './users';
+export * from './voice';

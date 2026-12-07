@@ -8,6 +8,7 @@ export const TYPING_TTL_MS = 5000;
 
 export interface ServerToClientEvents {
   'presence:update': (p: { userId: string; online: boolean }) => void;
+  'voice:participants': (p: { serverId: string; channelId: string; userIds: string[] }) => void;
   'member:joined': (p: { serverId: string; member: MemberView }) => void;
   'user:updated': (p: { user: PublicUser }) => void;
   'server:updated': (p: { server: ServerSummary }) => void;
