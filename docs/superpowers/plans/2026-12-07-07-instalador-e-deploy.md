@@ -3,8 +3,15 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Os amigos instalam o Discordia por um `.exe` (NSIS x64) e o app se atualiza sozinho pelo
-GitHub Releases. A API e o LiveKit rodam num servidor próprio com Docker, HTTPS e WSS num
-domínio real, banco no Neon e backup periódico. Um guia curto explica como subir e manter tudo.
+GitHub Releases. Eles só **instalam, entram e usam**: o instalador já leva a URL da API de produção,
+e não há mais nada para instalar nem configurar (sem Tailscale, sem VPN, sem editar URL). A API e
+o LiveKit rodam **de graça** num servidor da Oracle Cloud Free Tier (Ampere A1, **ARM64**, São
+Paulo) com Docker, HTTPS e WSS num domínio gratuito do DuckDNS, banco no Neon e backup periódico,
+para cerca de 11 pessoas. Um guia curto explica como subir e manter tudo.
+
+> **Status (2026-12-07): deploy e release adiados.** O usuário vai fazer ajustes pessoais antes e
+> só então colocar no ar. As Tasks 1 a 3 (empacotamento, atualização automática e link de convite)
+> seguem normalmente. As Tasks 4 a 7 ficam marcadas **"executar só quando o usuário pedir"**.
 
 **Architecture:** Dois trilhos independentes.
 
@@ -26,10 +33,13 @@ domínio real, banco no Neon e backup periódico. Um guia curto explica como sub
 - `electron-builder` e `electron-updater` (versões estáveis mais recentes, conferidas com
   `npm view <pacote> version` e fixadas no `package.json`);
 - `@resvg/resvg-js` (só para gerar o PNG do ícone) e `yaml` (só no teste de configuração);
-- imagens Docker: `node:26-trixie-slim`, `livekit/livekit-server:v1.13.11` (a mesma versão do
-  desenvolvimento), `caddy:2-alpine` e `postgres:18-alpine`. Fixar a tag exata (por exemplo
-  `caddy:2.10.2-alpine`) conferindo no Docker Hub;
-- GitHub Actions (`windows-latest` para a release e `ubuntu-latest` para o Docker).
+- imagens Docker, todas precisam ter **`linux/arm64`** (o servidor é ARM): `node:26-trixie-slim`,
+  `livekit/livekit-server:v1.13.11` (a mesma versão do desenvolvimento), `caddy:2-alpine` e
+  `postgres:18-alpine`. Fixar a tag exata (por exemplo `caddy:2.10.2-alpine`) conferindo no Docker
+  Hub e com `docker buildx imagetools inspect <imagem>:<tag>` (a lista de plataformas tem
+  `linux/arm64`);
+- GitHub Actions (`windows-latest` para a release; `ubuntu-latest` e `ubuntu-24.04-arm` para o
+  Docker).
 
 **Spec:** `docs/superpowers/specs/2026-12-06-discordia-design.md`, seções 2 (objetivo 8 e
 critério de sucesso), 3, 5, 6.10, 6.11, 6.14, 6.15, 7 (link de convite), 8 (etapa 11), 9 e 10.
@@ -53,8 +63,12 @@ O Plano 6 não trata o link `discordia://`; ele fica aqui (Task 3).
 - Commits **sem** trailer `Co-Authored-By` e sem qualquer menção ao Claude. Commits pequenos,
   um por mudança.
 - Interface em português do Brasil; código e identificadores em inglês.
-- Somente Windows x64. Instalador NSIS x64, ícone próprio, atalho no menu Iniciar e na área de
-  trabalho.
+- O **app** é somente Windows x64: instalador NSIS x64, ícone próprio, atalho no menu Iniciar e na
+  área de trabalho. O **servidor** é Linux **ARM64** (Oracle Ampere A1): nenhuma imagem, Dockerfile
+  ou Compose pode fixar `amd64`/`x86_64`.
+- **Instalar, entrar e usar.** O instalador leva a URL da API de produção embutida
+  (`MAIN_VITE_API_URL`), e a URL do LiveKit vem da própria API. O amigo não instala Tailscale, VPN
+  nem outro programa, e não mexe em Configurações.
 - `appId` do electron-builder = `com.discordia.app`, o mesmo do `app.setAppUserModelId` do app
   empacotado (hoje no `main/index.ts`; no Plano 6,
   `app.setAppUserModelId(app.isPackaged ? 'com.discordia.app' : process.execPath)`). Os toasts
@@ -74,16 +88,37 @@ O Plano 6 não trata o link `discordia://`; ele fica aqui (Task 3).
     migrações usam a direta (`DIRECT_URL`), com `prisma migrate deploy`;
   - `docker-compose.yml` com o LiveKit (e um Postgres opcional) e `docker-compose.prod.yml` com
     a API e o Caddy;
-  - HTTPS e WSS num domínio real, com as portas UDP do LiveKit liberadas;
+  - HTTPS e WSS num domínio gratuito do DuckDNS (`<nome>.duckdns.org`, com `api.` e `voz.` como
+    subdomínios que resolvem para o mesmo IP), certificados do Let's Encrypt pelo Caddy, e as
+    portas UDP do LiveKit liberadas;
   - backup periódico com `pg_dump`;
   - guia de deploy curto.
 - Este PC não tem Docker nem WSL. Nada aqui pede para rodar `docker` localmente.
 - Segredos só em `.env` (fora do Git). Modelos em `.env.example`, com os segredos vazios.
 - Tudo que exige conta, domínio, servidor ou segredo real é **passo manual do usuário**, escrito
-  como checklist no guia. Nenhuma task cria conta, compra domínio ou dá push sozinha.
+  como checklist no guia. Nenhuma task cria conta, registra domínio ou dá push sozinha.
+- **Deploy e release adiados:** as Tasks 4 a 7 só rodam quando o usuário pedir.
 - Sem migração nova no banco.
 
-## Decisões deste plano (minhas, para o usuário revisar)
+## Decisões deste plano
+
+### Perguntas respondidas pelo usuário (2026-12-07)
+
+- **Hospedagem: respondida.** Gratuita, **Oracle Cloud Free Tier** (Ampere A1, ARM64, região São
+  Paulo), para cerca de 11 pessoas. Decisão 10 atualizada. Imagens Docker em **arm64** (decisão
+  10 e Tasks 5 e 6).
+- **Domínio: respondida.** Gratuito, **DuckDNS** (`<nome>.duckdns.org`, com `api.` e `voz.`
+  resolvendo para o mesmo IP), Let's Encrypt pelo Caddy. Decisão 12 atualizada.
+- **Banco: respondida.** Continua o **Neon**, que já está em uso.
+- **Como os amigos usam: respondida.** "Instalar, logar e usar", sem Tailscale e sem configuração
+  manual; o instalador leva a URL de produção embutida (Global Constraints e decisão 20).
+- **Quando colocar no ar: respondida.** Adiado. O usuário faz ajustes pessoais antes; a conta da
+  Oracle não é urgente (decisão 21).
+- **Em aberto:** decisão 3 (repositório ou releases públicos, ou um repositório só de releases).
+
+As demais decisões continuam sendo minhas, para revisão.
+
+### Decisões
 
 1. **Instalador por usuário, sem perguntas.** NSIS `oneClick: true`, `perMachine: false`. Ele
    instala em `%LOCALAPPDATA%\Programs\Discordia` sem pedir administrador. Por isso as
@@ -151,14 +186,22 @@ O Plano 6 não trata o link `discordia://`; ele fica aqui (Task 3).
    - O electron-builder copia esses PNGs para fora do `asar` (`extraResources`).
    - O Plano 6 desenha um ícone provisório em código (`drawTrayIcon`). Se ele já estiver na
      branch, a Task 1 troca esse desenho pelos PNGs e apaga o `trayIcon.ts`.
-10. **Onde o Docker roda:**
-    - um único VPS Linux (Ubuntu 24.04 LTS, x64 ou ARM64, 2 vCPU e 2 GB ou mais) com IPv4
-      público;
-    - de preferência em São Paulo, perto do Neon (AWS `sa-east-1`) e dos amigos;
-    - a imagem da API é construída no próprio VPS, a partir do `git clone`, sem registry. Todas
-      as imagens usadas existem em amd64 e arm64.
-
-    O provedor é escolha do usuário (veja o guia).
+10. **Onde o Docker roda** *(respondida pelo usuário)*:
+    - uma instância da **Oracle Cloud Free Tier**, forma `VM.Standard.A1.Flex` (Ampere A1,
+      **ARM64**), Ubuntu 24.04 LTS, região **São Paulo** (`sa-saopaulo-1`), com IP público
+      reservado. 2 OCPU e 12 GB bastam para ~11 pessoas (o limite gratuito é de até 4 OCPU e
+      24 GB);
+    - fica perto do Neon (AWS `sa-east-1`) e dos amigos;
+    - a imagem da API é construída na própria instância, a partir do `git clone`, sem registry:
+      o build é nativo em arm64, sem emulação. Todas as imagens usadas têm `linux/arm64`, e o
+      `RUN node -e "require('bcrypt')"` do Dockerfile derruba o build se faltar o binário nativo
+      para a arquitetura;
+    - o CI também roda em arm64 (decisão 17), para o que sobe no GitHub ser o que sobe no servidor;
+    - riscos conhecidos do plano gratuito, a registrar no guia: às vezes a região fica sem
+      capacidade A1 (tentar de novo depois); a Oracle pode recuperar instâncias ociosas de contas
+      gratuitas (manter backup e, se quiser tranquilidade, converter a conta para pay-as-you-go,
+      que continua sem cobrar dentro dos limites gratuitos). O tráfego de saída gratuito é de
+      10 TB por mês, muito mais do que ~11 pessoas gastam.
 11. **Rede no VPS:**
     - LiveKit e Caddy rodam com `network_mode: host`. É o recomendado para o LiveKit, por causa
       da faixa de portas UDP.
@@ -167,11 +210,16 @@ O Plano 6 não trata o link `discordia://`; ele fica aqui (Task 3).
     - A API fala com o LiveKit pela URL pública (`wss://voz.<domínio>`, que o `livekit.ts` já
       troca por `https`). Um `extra_hosts` aponta esse nome para o host, sem depender de
       *hairpin NAT* no provedor.
-12. **Dois subdomínios:**
-    - `api.<domínio>` → API (REST e Socket.IO);
-    - `voz.<domínio>` → sinalização do LiveKit.
+12. **Dois subdomínios no DuckDNS** *(respondida pelo usuário)*:
+    - o usuário cria `<nome>.duckdns.org` (conta gratuita do DuckDNS) apontando para o IP público
+      da instância. Todo subdomínio de um domínio DuckDNS resolve para o mesmo IP, sem registro
+      extra;
+    - `api.<nome>.duckdns.org` → API (REST e Socket.IO);
+    - `voz.<nome>.duckdns.org` → sinalização do LiveKit.
 
-    O Caddy tira os certificados do Let's Encrypt sozinho.
+    O Caddy tira os certificados do Let's Encrypt sozinho (desafio HTTP na porta 80, por isso 80
+    e 443 abertas). O IP é reservado na Oracle, então o DuckDNS não precisa de atualização
+    automática; se o IP mudar um dia, o guia diz como atualizar à mão.
 13. **TURN:**
     - liga o TURN embutido do LiveKit em UDP 3478 e o ICE/TCP na porta 7881;
     - não liga o TURN/TLS na 443, que exigiria outro IP ou um proxy de camada 4 na frente do
@@ -188,7 +236,7 @@ O Plano 6 não trata o link `discordia://`; ele fica aqui (Task 3).
 15. **Migração antes de subir.** Um serviço `migrate` de uso único roda
     `prisma migrate deploy` com a `DIRECT_URL`. Ele usa o estágio `build` da imagem, que tem a
     CLI do Prisma. A imagem final não tem CLI nem dependências de desenvolvimento.
-16. **Backup:**
+16. **Backup** (o `postgres:18-alpine` do backup roda em arm64 sem mudança):
     - um serviço `backup` roda `pg_dump --format=custom` na `DIRECT_URL`;
     - o cron do host o dispara todo dia às 04:00;
     - os arquivos ficam em `deploy/backups/` por 14 dias.
@@ -197,13 +245,24 @@ O Plano 6 não trata o link `discordia://`; ele fica aqui (Task 3).
     `pg_dump`; o guia mostra como copiá-los.
 17. **Verificação sem Docker local:**
     - `deploy/deploy.test.ts` (Vitest, roda no `npm test`) confere a coerência entre o Compose,
-      o Caddyfile, o `livekit.yaml` e o `.env.example`;
-    - o workflow `docker.yml` constrói a imagem e sobe Postgres, migração, API, LiveKit e
-      backup num runner Linux.
+      o Caddyfile, o `livekit.yaml` e o `.env.example`, e que nada fixa `amd64`;
+    - o workflow `docker.yml` constrói a imagem nos dois runners (`ubuntu-latest`, amd64, e
+      `ubuntu-24.04-arm`, arm64) e sobe Postgres, migração, API, LiveKit e backup no **arm64**,
+      a arquitetura do servidor. Os runners arm64 são gratuitos para repositório público.
 18. **Logs com rotação** (`logging: driver: local`) em todos os serviços, para não lotar o disco
     do VPS em poucos meses.
 19. **`COMPOSE_FILE` no `.env`** (`docker-compose.yml:docker-compose.prod.yml`). Em `deploy/`,
     um simples `docker compose ...` já usa os dois arquivos.
+20. **A URL de produção vai dentro do instalador** *(resposta do usuário: "instalar, logar e
+    usar")*. A release só sai com `MAIN_VITE_API_URL` = `https://api.<nome>.duckdns.org`
+    (variável `DISCORDIA_API_URL` do repositório, conferida pelo `releaseEnvErrors`). O padrão do
+    `loadConfig` do main passa a ser essa URL, e a URL do LiveKit vem da API (`fetchVoiceUrl`).
+    O amigo não vê nem digita endereço; a tela de Configurações continua existindo só para quem
+    quiser trocar. Não há Tailscale nem túnel: o servidor é público, com HTTPS.
+21. **Deploy e release adiados** *(pedido do usuário)*. As Tasks 4 a 7 (publicação da release,
+    imagem Docker, Compose de produção e guia, e a primeira release) só são executadas quando o
+    usuário pedir. A conta da Oracle e o domínio DuckDNS não são urgentes. As Tasks 1 a 3 não
+    dependem de servidor no ar.
 
 ## Review Focus
 
@@ -227,11 +286,21 @@ O Plano 6 não trata o link `discordia://`; ele fica aqui (Task 3).
 4. **Release gerada apontando para `localhost`, ou com a tag diferente da versão.**
    - Esperado: o workflow falha antes do electron-builder, com a mensagem em pt-BR.
    - Teste na Task 4: `releaseEnvErrors`.
-5. **`.env` de produção incompleto, ou a API atrás do proxy sem `TRUST_PROXY`.** Sem ele, o rate
+5. **Imagens sem arm64, ou algo que assume x64 no servidor.**
+   - Esperado: o build e a subida da pilha passam no runner arm64, e nenhum arquivo versionado
+     fixa `amd64`.
+   - Testes na Task 6: `nothing pins an x64 platform`; e o job `stack` do `docker.yml` em
+     `ubuntu-24.04-arm`.
+6. **`.env` de produção incompleto, ou a API atrás do proxy sem `TRUST_PROXY`.** Sem ele, o rate
    limit do login trataria todo mundo como o IP do Caddy. Outro caso: o webhook do LiveKit não
    chega à API.
    - Esperado: a configuração versionada impede esses erros.
    - Testes na Task 6: `deploy.test.ts`, além da subida da pilha no workflow `docker.yml`.
+7. **App instalado que não alcança a produção sem configuração.** O amigo instala, entra e usa.
+   - Esperado: o app empacotado já aponta para `https://api.<nome>.duckdns.org`, e o CORS da API
+     aceita `app://discordia`.
+   - Testes: Task 4, `releaseEnvErrors`; Task 6, `api runs in production behind the proxy`. Roteiro
+     da Task 7, passo 2.
 
 ## Antes de executar (controller)
 
@@ -241,14 +310,21 @@ O Plano 6 não trata o link `discordia://`; ele fica aqui (Task 3).
    - Os workflows (Tasks 4, 5 e 6) só rodam no GitHub.
    - Antes de dar push na branch para ver o `docker.yml` rodar, **pergunte ao usuário**.
    - A release (tag `v*`) é sempre do usuário, na Task 7.
-3. Ordem:
+3. **Deploy adiado.** Execute só as Tasks 1 a 3 agora. As Tasks 4, 5, 6 e 7 esperam o usuário
+   pedir (ele faz ajustes pessoais antes). Ao retomar, o usuário precisa de: conta na Oracle Cloud
+   (Free Tier, São Paulo), conta no DuckDNS e o domínio `<nome>.duckdns.org`, e o projeto de
+   produção no Neon.
+4. **O teste de dois PCs dos Planos 3 e 5 depende deste deploy.** O segundo PC do usuário está em
+   outra casa, pela internet, então o eco e o áudio do sistema (Plano 5, passo 4) só rodam com a
+   produção no ar.
+5. Ordem:
    1. Task 1, Step 1 (dependências) antes de tudo, porque mexe no `package-lock.json`.
    2. Depois, dois trilhos em paralelo:
       - app: o resto da Task 1, depois as Tasks 2, 3 e 4 (em sequência: todas tocam
         `main/index.ts`, `ipc.ts` e o preload);
       - servidor: Tasks 5 e 6.
    3. Task 7 por último.
-4. **Dependência do Plano 6** (bandeja e notificações). Antes das Tasks 1 e 2, confira se ele
+6. **Dependência do Plano 6** (bandeja e notificações). Antes das Tasks 1 e 2, confira se ele
    já está na branch (existe `apps/desktop/src/main/closeToTray.ts`?).
    - Se estiver:
      - a Task 2 passa `beforeInstall: () => closeToTray.allowQuit()` ao `createUpdater`;
@@ -259,7 +335,7 @@ O Plano 6 não trata o link `discordia://`; ele fica aqui (Task 3).
      - quem executar o Plano 6 depois precisa ligar o `allowQuit()` no `beforeInstall` do
        `createUpdater` e usar `trayIconPath()` em vez do `drawTrayIcon`. Avise o usuário disso
        no fim.
-5. No Windows, a primeira execução do electron-builder baixa o NSIS e o `winCodeSign` para o
+7. No Windows, a primeira execução do electron-builder baixa o NSIS e o `winCodeSign` para o
    cache. Se aparecer `Cannot create symbolic link` / `O cliente não tem o privilégio
    necessário`, ative o Modo de Desenvolvedor do Windows ou rode o terminal como administrador
    uma vez. Não desligue `signAndEditExecutable`: é ele que grava o ícone e a versão no `.exe`.
@@ -466,7 +542,7 @@ export function UpdateNotice(): JSX.Element | null;
   - depois de criar a janela: `createUpdater({ backend: autoUpdater, enabled: app.isPackaged,
     onStatus: (s) => mainWindow?.webContents.send(IpcChannel.updaterStatus, s) })` e `start()`;
   - com o Plano 6 na branch, passa também `beforeInstall: () => closeToTray.allowQuit()` (veja
-    "Antes de executar", item 4);
+    "Antes de executar", item 6);
   - no `will-quit`: `stop()`.
 - Os handlers novos do `ipc.ts` validam o remetente com `assertTrusted`, como os outros.
 - `UpdateNotice`:
@@ -618,6 +694,8 @@ export function useInviteDeepLink(): void;
 
 ### Task 4: Publicação da release
 
+> **Executar só quando o usuário pedir** (deploy e release adiados, decisão 21).
+
 **Files:**
 - Create:
   - `apps/desktop/scripts/releaseEnv.mjs`, `apps/desktop/scripts/releaseEnv.test.mjs`;
@@ -641,6 +719,8 @@ export function releaseEnvErrors(input);
 // imprime os erros e sai com código 1 se houver algum.
 ```
 
+- A URL esperada é a de produção (`https://api.<nome>.duckdns.org`): o instalador sai com ela
+  embutida e o amigo não configura nada (decisão 20).
 - Mensagens (exatas):
   - sem URL: `'Defina MAIN_VITE_API_URL com a URL https da API de produção.'`;
   - URL que não é `https:`, ou com host `localhost` ou `127.0.0.1`: `'MAIN_VITE_API_URL
@@ -686,6 +766,8 @@ export function releaseEnvErrors(input);
 
 ### Task 5: Imagem Docker da API
 
+> **Executar só quando o usuário pedir** (deploy e release adiados, decisão 21).
+
 **Files:**
 - Create: `apps/server/Dockerfile`, `.dockerignore` (raiz), `.github/workflows/docker.yml`
 - Modify: `apps/server/package.json` ou a chamada do `tsup`, só se o Step 1 mostrar que o build
@@ -704,7 +786,7 @@ Dockerfile:
 
 | Estágio | Passos |
 |---|---|
-| `build` (`node:26-trixie-slim`) | 1. `WORKDIR /app`; copia `package.json`, `package-lock.json` e o `package.json` de `apps/server`, `packages/shared` e `apps/desktop` (o lockfile cita os três workspaces). 2. `npm ci -w @discordia/server --ignore-scripts`. 3. Copia `packages/shared` e `apps/server`. 4. `npx prisma generate` em `apps/server`. 5. `npm run build -w @discordia/server`. |
+| `build` (`node:26-trixie-slim`, multi-arch: no servidor é `linux/arm64`) | 1. `WORKDIR /app`; copia `package.json`, `package-lock.json` e o `package.json` de `apps/server`, `packages/shared` e `apps/desktop` (o lockfile cita os três workspaces). 2. `npm ci -w @discordia/server --ignore-scripts`. 3. Copia `packages/shared` e `apps/server`. 4. `npx prisma generate` em `apps/server`. 5. `npm run build -w @discordia/server`. |
 | `runtime` (`node:26-trixie-slim`) | 1. `ENV NODE_ENV=production`; copia os mesmos `package.json` e o lockfile. 2. `npm ci -w @discordia/server --omit=dev --ignore-scripts && npm cache clean --force`. 3. `RUN node -e "require('bcrypt')"`: o build falha se não houver binário do bcrypt para a arquitetura. 4. Copia o `apps/server/dist` do estágio `build`. 5. Cria `/data/uploads` com dono `node`. 6. `USER node`, `WORKDIR /app/apps/server`, `EXPOSE 4000`. 7. `HEALTHCHECK` com `node -e` que faz `fetch('http://127.0.0.1:4000/health')` e sai com 1 se não for `ok`. |
 
 - `.dockerignore`:
@@ -715,8 +797,9 @@ Dockerfile:
 - `docker.yml` (nesta task):
   - Gatilhos: `push` e `pull_request` que mexem em `apps/server/**`, `packages/shared/**`,
     `deploy/**`, `package-lock.json` ou no próprio workflow, mais `workflow_dispatch`.
-  - Job `ubuntu-latest`: `docker build -f apps/server/Dockerfile --target runtime -t
-    discordia-api .`
+  - Job `build`, em matriz `runs-on: [ubuntu-latest, ubuntu-24.04-arm]` (amd64 e arm64): `docker
+    build -f apps/server/Dockerfile --target runtime -t discordia-api .`. O Dockerfile não usa
+    `--platform`: cada runner constrói a sua arquitetura, e a instância da Oracle (arm64) também.
 
 - [ ] **Step 1: O build de produção roda neste PC** (sem Docker).
   - Run `npm run build -w @discordia/server`.
@@ -728,12 +811,14 @@ Dockerfile:
 - [ ] **Step 2:** Escrever o `Dockerfile`, o `.dockerignore` e o `docker.yml`. Run `npm run
   format:check` → verde.
 - [ ] **Step 3:** Commit `build(server): add production Docker image`.
-- [ ] **Step 4:** Depois do push (com o OK do usuário), o job do `docker.yml` fica verde no
-  GitHub. Se falhar, corrigir e fazer um commit `fix(server): ...` por causa.
+- [ ] **Step 4:** Depois do push (com o OK do usuário), os dois jobs (amd64 e arm64) do
+  `docker.yml` ficam verdes no GitHub. Se falhar, corrigir e fazer um commit `fix(server): ...` por causa.
 
 ---
 
 ### Task 6: Compose de produção, Caddy, LiveKit e backup
+
+> **Executar só quando o usuário pedir** (deploy e release adiados, decisão 21).
 
 **Files:**
 - Create:
@@ -756,8 +841,8 @@ Dockerfile:
 | Variável | Exemplo/valor |
 |---|---|
 | `COMPOSE_FILE` | `docker-compose.yml:docker-compose.prod.yml` |
-| `API_DOMAIN` | `api.exemplo.com.br` |
-| `LIVEKIT_DOMAIN` | `voz.exemplo.com.br` |
+| `API_DOMAIN` | `api.exemplo.duckdns.org` |
+| `LIVEKIT_DOMAIN` | `voz.exemplo.duckdns.org` |
 | `ACME_EMAIL` | vazio (e-mail para o Let's Encrypt) |
 | `DATABASE_URL` | vazio (Neon, branch principal, *pooled*) |
 | `DIRECT_URL` | vazio (Neon, branch principal, direta) |
@@ -843,6 +928,11 @@ Dockerfile:
     - o `LIVEKIT_KEYS` do `livekit` começa com `'discordia: '`;
     - o `livekit.yaml` não tem a chave `keys`.
   - `migrate runs prisma migrate deploy from the build stage`: `target: build` e o comando.
+  - `nothing pins an x64 platform`: nenhum serviço dos dois Compose tem `platform:`, e o
+    `Dockerfile` e os workflows não têm `--platform`, `linux/amd64` nem `x86_64` (o servidor é
+    arm64).
+  - `images are tagged exactly`: nenhuma imagem usa `latest` nem só a tag major
+    (`caddy:2-alpine` deve virar a tag exata, decisão de "Tech Stack").
 - [ ] **Step 2:** Run `npx vitest run --project deploy` → FAIL (arquivos ausentes).
 - [ ] **Step 3:** Escrever os arquivos de `deploy/`, o projeto na raiz do Vitest e o
   `.gitignore`.
@@ -857,18 +947,19 @@ Dockerfile:
     redes sem UDP.
   - Conferir também em `tools/livekit-server.exe --help` que a variável é mesmo `LIVEKIT_KEYS`.
 - [ ] **Step 6:** Commit `feat(deploy): add production compose, Caddy and LiveKit config`.
-- [ ] **Step 7:** Acrescentar ao `docker.yml` um job `stack` (`ubuntu-latest`), que roda em
-  `deploy/`:
+- [ ] **Step 7:** Acrescentar ao `docker.yml` um job `stack` em **`ubuntu-24.04-arm`** (a mesma
+  arquitetura do servidor da Oracle), que roda em `deploy/`:
   1. Gerar um `.env` a partir do `.env.example`:
      - `POSTGRES_PASSWORD=ci-password`;
      - `DATABASE_URL` e `DIRECT_URL` = `postgresql://discordia:ci-password@postgres:5432/discordia`;
      - `JWT_SECRET` e `LIVEKIT_API_SECRET` aleatórios;
-     - domínios `api.example.com` e `voz.example.com`.
+     - domínios `api.example.duckdns.org` e `voz.example.duckdns.org`.
   2. `docker compose config -q`.
   3. `docker compose --profile postgres up -d --wait postgres`.
   4. `docker compose run --rm migrate` → sai com 0.
   5. `docker compose up -d --wait api livekit`. O Caddy fica de fora: tentaria o Let's
-     Encrypt.
+     Encrypt. Se uma imagem não tiver `linux/arm64`, o `pull` falha aqui, e isso é o que o job
+     deve pegar.
   6. `curl -fsS --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:4000/health` →
      `{"ok":true}`.
   7. `curl -fsS --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:7880` → `OK`.
@@ -881,6 +972,8 @@ Dockerfile:
 
 ### Task 7: Guia de deploy, roteiro de testes e primeira release
 
+> **Executar só quando o usuário pedir** (deploy e release adiados, decisão 21).
+
 **Files:**
 - Create: `docs/deploy.md`, `docs/testes/instalador.md`
 - Modify: `README.md`
@@ -892,37 +985,41 @@ Dockerfile:
 `docs/deploy.md` (pt-BR, curto, comandos copiáveis), nesta ordem:
 
 1. **Visão geral:**
-   - diagrama ASCII: amigos → `api.<domínio>` e `voz.<domínio>` (Caddy) → API e LiveKit no
-     VPS → Neon;
+   - diagrama ASCII: amigos → `api.<nome>.duckdns.org` e `voz.<nome>.duckdns.org` (Caddy) → API e
+     LiveKit na instância Oracle (ARM64) → Neon;
    - tabela de portas do firewall:
      - TCP: 80, 443 e 7881;
      - UDP: 443 (opcional, HTTP/3), 3478 e 50000–60000;
    - não abrir 4000 nem 7880.
 2. **Checklist do usuário (manual)**, cada item com uma caixa `- [ ]`:
-   - domínio registrado, com registros DNS `A` de `api.` e `voz.` apontando para o IP do VPS;
-   - VPS contratado: Ubuntu 24.04, IPv4 público, de preferência em São Paulo. Opções citadas
-     sem recomendar uma marca:
-     - Oracle Cloud Free Tier, ARM em São Paulo, gratuito e com franquia de tráfego grande;
-     - ou um VPS pago em São Paulo;
-     - avisar que 1080p60 a ~8 Mbps por espectador consome banda de saída;
-   - firewall do provedor (no Oracle, a *security list* e também o `iptables` da instância)
-     com as portas da tabela;
+   - **Oracle Cloud Free Tier:** conta criada; instância `VM.Standard.A1.Flex` (Ampere A1, ARM64,
+     2 OCPU e 12 GB), Ubuntu 24.04, região São Paulo, **IP público reservado**. Se a região estiver
+     sem capacidade A1, tentar de novo mais tarde. Avisar sobre a possível recuperação de
+     instâncias ociosas (manter backups; a conta pay-as-you-go segue sem cobrança dentro do
+     gratuito);
+   - **DuckDNS:** conta criada e o domínio `<nome>.duckdns.org` apontando para o IP reservado.
+     `api.<nome>.duckdns.org` e `voz.<nome>.duckdns.org` resolvem para o mesmo IP sozinhos
+     (conferir com `nslookup`);
+   - firewall: a *security list* da Oracle **e** o `iptables` da instância (a imagem Ubuntu da
+     Oracle bloqueia quase tudo por padrão) com as portas da tabela;
+   - avisar que 1080p60 a ~8 Mbps por espectador consome banda de saída (o gratuito é 10 TB/mês);
    - Neon: projeto de produção em São Paulo, strings *pooled* e direta do branch principal;
    - e-mail para o Let's Encrypt;
    - GitHub:
      - repositório (ou releases) público;
      - verificação em duas etapas ligada;
-     - variável do repositório `DISCORDIA_API_URL` = `https://api.<domínio>` (Settings →
+     - variável do repositório `DISCORDIA_API_URL` = `https://api.<nome>.duckdns.org` (Settings →
        Secrets and variables → Actions → Variables);
      - Actions habilitado.
 3. **Primeira subida no VPS:**
-   - instalar o Docker (script oficial `get.docker.com`);
+   - instalar o Docker (script oficial `get.docker.com`; ele instala a versão arm64 e o plugin
+     `compose`);
    - `git clone` em `/opt/discordia`, `cd deploy`, `cp .env.example .env`, preencher;
    - gerar `JWT_SECRET` e `LIVEKIT_API_SECRET` com o comando do `.env.example`;
    - `docker compose build`, `docker compose run --rm migrate`, `docker compose up -d`.
 4. **Conferir:**
-   - `curl https://api.<domínio>/health` → `{"ok":true}`;
-   - `https://voz.<domínio>` no navegador → `OK`;
+   - `curl https://api.<nome>.duckdns.org/health` → `{"ok":true}`;
+   - `https://voz.<nome>.duckdns.org` no navegador → `OK`;
    - `docker compose logs -f api livekit`;
    - opcional: o teste de conexão do LiveKit (`https://livekit.io/connection-test`) com um
      token gerado pela API.
@@ -945,7 +1042,8 @@ Dockerfile:
    - instalar o `.exe` do rascunho e testar;
    - "Publish release". Só então os apps recebem a atualização.
 8. **Instalar nos PCs dos amigos:**
-   - mandar o link do `.exe` da release;
+   - mandar o link do `.exe` da release. **Nada mais para instalar nem configurar** (sem Tailscale,
+     sem VPN): o amigo instala, cria a conta ou entra e usa;
    - explicar o SmartScreen ("Mais informações" → "Executar assim mesmo") e por que ele
      aparece (sem assinatura de código).
 9. **Postgres sem Neon (opcional):**
@@ -958,7 +1056,8 @@ Dockerfile:
    - SmartScreen;
    - instala sem administrador;
    - atalhos no menu Iniciar e na área de trabalho, com o ícone.
-2. O app abre conectado à API de produção (padrão do build). Fazer login com "lembrar de mim".
+2. O app abre conectado à API de produção (padrão do build), **sem abrir Configurações nem
+   digitar endereço**. Fazer login com "lembrar de mim". É o teste de "instalar, logar e usar".
 3. `discordia://invite/<código>` com o app fechado, aberto, na bandeja e deslogado.
 4. Publicar a versão seguinte e abrir o app:
    - em até ~1 min aparece "A versão X do Discordia está pronta.";
@@ -971,8 +1070,11 @@ Dockerfile:
    na próxima abertura, o app já está na versão nova.
 6. Sem internet: o app abre sem nenhum aviso de erro de atualização.
 7. Desinstalar: os atalhos somem e `%APPDATA%\Discordia` fica.
-8. Critério de sucesso do spec, em dois PCs em redes diferentes (um deles no 4G do celular),
-   contra a produção: texto, voz, câmera e tela 1080p60 com áudio do sistema sem eco.
+8. Critério de sucesso do spec, em dois PCs em redes diferentes, contra a produção. O segundo PC
+   do usuário fica em outra casa, pela internet, e é o par ideal para este teste: texto, voz,
+   câmera (de teste ou real) e tela 1080p60 com áudio do sistema sem eco. É aqui que roda o passo
+   do eco e do áudio do sistema do Plano 5 (`docs/testes/tela.md`, passo 4), e o teste da câmera
+   real com um amigo (`docs/testes/camera.md`).
 
 - [ ] **Step 1:** Escrever o `docs/deploy.md` e o `docs/testes/instalador.md`.
 - [ ] **Step 2:** No `README.md`:
