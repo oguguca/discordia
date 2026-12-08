@@ -44,17 +44,35 @@ bandeja, a chamada aparece só pelo `voiceSession` que já existe.
 - Fora do escopo (a spec não pede): contador de não lidas, menções, selo no ícone, iniciar
   com o Windows e notificação de voz ou presença.
 
-## Decisões deste plano (minhas, para o usuário revisar)
+## Decisões deste plano
 
-1. **Fechar esconde, e a chamada continua.** O X esconde a janela sem sair da voz, como no
-   Discord. O app só fecha de verdade em três casos:
+Respostas do usuário (2026-12-07):
+- **Decisão 1 confirmada** ("igual ao Discord"), e estendida: o compartilhamento de tela em
+  andamento também continua.
+- **Decisão 2 mudou:** o aviso de "continua na bandeja" **existe**, só na primeira vez.
+- **Decisão 11 confirmada:** o ícone provisório vale até o Plano 7.
+
+As demais decisões continuam sendo minhas, para revisão.
+
+1. **Fechar esconde, e a chamada continua** *(confirmada pelo usuário)*. O X esconde a janela
+   sem sair da voz, **e sem parar um compartilhamento de tela em andamento** (Plano 5), como no
+   Discord. Chamada e tela rodam até a pessoa reabrir o app e encerrar. Nada no `close` da
+   janela mexe no `voiceSession` nem no `screenShare`. O app só fecha de verdade em três casos:
    - "Sair" na bandeja;
    - `before-quit`;
    - desligar, reiniciar ou trocar de usuário no Windows (`session-end` da janela).
 
    O Plano 7 precisa chamar `allowQuit()` antes do `quitAndInstall`, porque nesse caminho o
    `close` das janelas vem antes do `before-quit`.
-2. **Sem aviso de "continua na bandeja"** na primeira vez que a janela fecha, como no Discord.
+2. **Aviso "O Discordia continua rodando na bandeja" só na primeira vez** que a janela é fechada
+   no X *(resposta do usuário)*.
+   - É um balão do ícone da bandeja (`tray.displayBalloon`, título `Discordia`, conteúdo `O
+     Discordia continua rodando na bandeja`), mostrado quando o `close` esconde a janela.
+   - O flag `trayNoticeShown` fica no `config.json` do main (`false` por padrão) e vira `true` no
+     momento em que o aviso é mostrado. A gravação preserva os outros campos (`saveConfig` com o
+     `config` inteiro, mudando só esse).
+   - Não aparece em "Sair", em `before-quit` nem em `session-end`, e não repete nas vezes
+     seguintes, nem depois de reiniciar o app.
 3. **"Mutar"/"Desmutar" só fica habilitado durante a chamada** (com o `Room` conectado). Fora
    dela, o item aparece desabilitado com o rótulo "Mutar". Ensurdecido conta como mutado:
    o rótulo é "Desmutar", e o clique desensurdece, como o atalho já faz.
@@ -84,7 +102,7 @@ bandeja, a chamada aparece só pelo `voiceSession` que já existe.
       o mesmo.
     - Em desenvolvimento: `process.execPath`. Sem um atalho no Menu Iniciar com o id, o
       Windows descarta os toasts. É o que o `@electron-toolkit/utils` faz.
-11. **Ícone da bandeja desenhado no código**: um círculo `#f2c14e` (marigold-400) em 16, 20,
+11. **Ícone da bandeja desenhado no código** *(provisório confirmado pelo usuário)*: um círculo `#f2c14e` (marigold-400) em 16, 20,
     24 e 32 px, para as escalas 100 %, 125 %, 150 % e 200 %. É provisório: o ícone próprio
     chega com o instalador, no Plano 7.
 12. **`backgroundThrottling: false` na janela.** Ela passa horas escondida. Sem isso, o
@@ -99,24 +117,34 @@ bandeja, a chamada aparece só pelo `voiceSession` que já existe.
 
 ## Review Focus
 
-1. **Sair de verdade.** "Sair" na bandeja, o desligamento do Windows e um `app.quit()` vindo
+1. **Fechar com chamada e tela compartilhada.**
+   - Esperado: o X esconde a janela e a chamada e o compartilhamento continuam, sem aviso de
+     queda para os outros. Só "Sair" encerra os dois.
+   - Teste na Task 2: `hides the window instead of closing` (não toca a sessão). Manual: passos 13
+     e 14 do roteiro da Task 4.
+2. **Aviso da primeira vez.**
+   - Esperado: o balão aparece só no primeiro fechamento e o flag sobrevive ao reinício, sem apagar
+     os outros campos do `config.json`.
+   - Testes na Task 2: `shows the notice only on the first hide` e `saving the notice flag keeps
+     the other config fields`.
+3. **Sair de verdade.** "Sair" na bandeja, o desligamento do Windows e um `app.quit()` vindo
    de outro lugar precisam encerrar o app, sem deixá-lo escondido nem segurar o desligamento.
    - Teste na Task 2: `closeToTray` → `lets the window close after allowQuit`.
-2. **Enxurrada de mensagens** com a janela escondida.
+4. **Enxurrada de mensagens** com a janela escondida.
    - Esperado: um toast por canal, com a última mensagem.
    - Teste na Task 3: `replaces the previous toast of the same channel`.
-3. **Entrada maliciosa no IPC.** Um renderer comprometido ou uma mensagem enorme podem mandar
+5. **Entrada maliciosa no IPC.** Um renderer comprometido ou uma mensagem enorme podem mandar
    ids com `/` ou `..`, texto de 2000 caracteres ou tipos errados.
    - Esperado: o main recusa ids inválidos e corta o texto.
    - Teste na Task 3: `rejects bad ids and missing fields` e `truncates long title and body`.
    - Teste na Task 4: `channelPath` escapa os ids.
-4. **Quando notificar.** Casos:
+6. **Quando notificar.** Casos:
    - mensagem própria: nunca;
    - janela em foco no próprio canal: não;
    - janela em foco noutro canal: sim;
    - janela escondida na bandeja, mesmo com o canal aberto: sim.
    - Teste na Task 4: `shouldNotify`.
-5. **Troca de conta.** Toasts da conta anterior ficam na tela ou na Central de Ações, e um
+7. **Troca de conta.** Toasts da conta anterior ficam na tela ou na Central de Ações, e um
    clique neles pode levar a um servidor alheio.
    - Esperado: o logout e o login fecham tudo. Fora da chamada, "Mutar" fica desabilitado.
    - Teste na Task 3: `closeAll closes every toast and clears the Action Center`.
@@ -175,6 +203,7 @@ Em desenvolvimento, fechar a janela agora só a esconde. Para encerrar o `npm ru
 - Modify:
   - `apps/desktop/src/common/ipc.ts`, `apps/desktop/src/preload/index.ts`;
   - `apps/desktop/src/main/index.ts`, `main/ipc.ts`, `main/window.ts`;
+  - `apps/desktop/src/main/config.ts`, `config.test.ts` (flag `trayNoticeShown`);
   - `apps/desktop/src/renderer/src/main.tsx`;
   - `docs/testes/voz.md`.
 
@@ -185,6 +214,7 @@ Em desenvolvimento, fechar a janela agora só a esconde. Para encerrar o `npm ru
 ```ts
 // common/ipc.ts
 export interface TrayVoiceState { inCall: boolean; muted: boolean }
+// AppConfig ganha: trayNoticeShown: boolean  (false por padrão; decisão 2)
 // DiscordiaApi ganha:
 tray: { setVoiceState(state: TrayVoiceState): Promise<void> };
 // IpcChannel ganha: traySetVoiceState 'tray:set-voice-state'
@@ -205,8 +235,14 @@ export function trayMenuTemplate(
 export function parseTrayVoiceState(input: unknown): TrayVoiceState | null;
 
 // main/closeToTray.ts
-export function createCloseToTray(): {
-  /** Listener do `close` da janela: esconde em vez de fechar, até `allowQuit()`. */
+export function createCloseToTray(deps: {
+  /** `config.trayNoticeShown`. */
+  noticeShown(): boolean;
+  /** Mostra o balão e grava `trayNoticeShown: true`. */
+  showNotice(): void;
+}): {
+  /** Listener do `close` da janela: esconde em vez de fechar, até `allowQuit()`.
+   *  Na primeira vez que esconde, chama `showNotice()`. */
   onClose(event: { preventDefault(): void }, win: { hide(): void }): void;
   allowQuit(): void;
 };
@@ -214,6 +250,8 @@ export function createCloseToTray(): {
 // main/tray.ts (cola do Electron, sem teste unitário)
 export function createAppTray(actions: TrayActions): {
   setVoiceState(state: TrayVoiceState): void;
+  /** `tray.displayBalloon({ title: 'Discordia', content: 'O Discordia continua rodando na bandeja' })`. */
+  showNotice(): void;
   destroy(): void;
 };
 
@@ -241,6 +279,9 @@ export function trayVoiceState(s: VoiceSessionState): TrayVoiceState;
     - `open` → `showWindow(mainWindow)`;
     - `toggleMute` → `mainWindow.webContents.send(IpcChannel.voiceToggleMute)`;
     - `quit` → `allowQuit()` e depois `app.quit()`.
+  - O `createCloseToTray` recebe `noticeShown: () => config.trayNoticeShown` e `showNotice`, que
+    chama `tray.showNotice()` e grava `config = { ...config, trayNoticeShown: true }` com
+    `saveConfig` (os outros campos ficam como estão).
   - Janela:
     - `close` → `closeToTray.onClose`;
     - `session-end` → `allowQuit`;
@@ -249,7 +290,10 @@ export function trayVoiceState(s: VoiceSessionState): TrayVoiceState;
   - `second-instance` passa a usar `showWindow`.
   - O `did-navigate` que já existe também chama `tray.setVoiceState({ inCall: false,
     muted: false })`.
-- `window.ts`: `backgroundThrottling: false` no `webPreferences` (decisão 12).
+- `window.ts`: `backgroundThrottling: false` no `webPreferences` (decisão 12). Isso também mantém a
+  captura e o encoder do compartilhamento de tela rodando com a janela escondida (Plano 5,
+  decisão 17).
+- `config.ts`: `loadConfig` lê `trayNoticeShown`; se não for booleano, usa `false`.
 - `ipc.ts`: handler `traySetVoiceState`.
   - Chama `assertTrusted`.
   - Usa `parseTrayVoiceState`. Se vier `null`: `throw new Error('Estado inválido')`.
@@ -277,7 +321,18 @@ export function trayVoiceState(s: VoiceSessionState): TrayVoiceState;
   - `closeToTray.test.ts`:
     - `hides the window instead of closing`: `preventDefault` e `hide` chamados uma vez;
     - `lets the window close after allowQuit`: depois de `allowQuit()`, nenhum dos dois é
-      chamado.
+      chamado, e `showNotice` também não;
+    - `shows the notice only on the first hide`: com `noticeShown()` = `false`, o primeiro
+      `onClose` chama `showNotice` uma vez; com `noticeShown()` = `true`, nunca;
+    - `does not touch the call`: o módulo não importa `voiceSession` nem `screenShare` (o
+      `hide` é a única ação além do aviso).
+  - `config.test.ts`:
+    - `defaults trayNoticeShown to false and keeps a saved true`: `'sim'` → `false`, `true` →
+      `true`;
+    - `saving the notice flag keeps the other config fields`: `saveConfig` com `{ ...config,
+      trayNoticeShown: true }` e `loadConfig` devolve o mesmo `apiUrl`, `livekitUrl` e
+      `muteShortcut`;
+    - o `fresh` e o `round-trips a saved config` passam a incluir o campo.
   - `trayVoiceState.test.ts`:
     - `idle is out of the call`: `{ inCall: false, muted: false }`;
     - `connecting without a room is still out of the call`;
@@ -287,7 +342,8 @@ export function trayVoiceState(s: VoiceSessionState): TrayVoiceState;
 - [ ] **Step 3:** Implementar.
 - [ ] **Step 4:** Run `npx vitest run apps/desktop && npm run typecheck && npm run lint` → PASS.
 - [ ] **Step 5: Verificação rápida.** Com `npm run dev`:
-  - fechar a janela deixa o ícone na bandeja;
+  - fechar a janela deixa o ícone na bandeja e, só na primeira vez, mostra o balão "O Discordia
+    continua rodando na bandeja" (apagar `trayNoticeShown` do `config.json` para repetir);
   - um clique no ícone reabre a janela;
   - numa chamada, "Mutar" no menu muta, e o menu passa a mostrar "Desmutar";
   - "Sair" encerra o processo (some do Gerenciador de Tarefas).
@@ -533,4 +589,12 @@ export function membersQuery(serverId: string): /* queryOptions */; // qk.member
     11. "Sair" na bandeja encerra o app: some do Gerenciador de Tarefas, e a Ana sai do canal
         de voz na instância da Bia.
     12. Abrir o app de novo com ele na bandeja: a janela existente aparece.
+    13. Ana entra em voz e fecha no X: o app vai para a bandeja e a chamada continua. A Bia ainda
+        ouve a Ana e vê o indicador dela no canal. Ana reabre pelo ícone e sai da chamada.
+    14. Ana compartilha a tela (Plano 5), fecha no X e espera 2 min: a Bia continua vendo a tela
+        fluida, sem aviso de queda. Ana reabre pelo ícone, ainda está compartilhando, e para pelo
+        botão. (Pular se o Plano 5 ainda não estiver no `main`.)
+    15. Primeira vez que a Ana fecha no X (com o `config.json` novo): aparece o balão "O Discordia
+        continua rodando na bandeja". Fechar de novo e reiniciar o app: não aparece mais, e a URL
+        da API e o atalho de mudo continuam como estavam.
 - [ ] **Step 6:** Commit `feat(desktop): notify new messages and add the notifications setting`.
