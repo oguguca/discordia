@@ -14,6 +14,8 @@ import { invitesRoutes } from './modules/invites/invites.routes';
 import { createInvitesService } from './modules/invites/invites.service';
 import { messagesRoutes } from './modules/messages/messages.routes';
 import { createMessagesService } from './modules/messages/messages.service';
+import { rolesRoutes } from './modules/roles/roles.routes';
+import { createRolesService } from './modules/roles/roles.service';
 import { serversRoutes } from './modules/servers/servers.routes';
 import { createServersService } from './modules/servers/servers.service';
 import { usersRoutes } from './modules/users/users.routes';
@@ -63,10 +65,11 @@ export function createApp({ prisma, env, realtime, voice }: AppDeps): Express {
   app.use('/servers', serversRoutes(servers, invites, voice));
   app.use('/invites', invitesRoutes(invites));
   app.use('/users', usersRoutes(createUsersService(prisma, env, realtime)));
-  // Estes dois declaram os caminhos completos (`/servers/:id/channels`, `/channels/...`,
+  // Estes três declaram os caminhos completos (`/servers/:id/channels`, `/channels/...`,
   // `/messages/...`).
   app.use(channelsRoutes(createChannelsService(prisma, realtime, voice)));
   app.use(messagesRoutes(createMessagesService(prisma, realtime)));
+  app.use(rolesRoutes(createRolesService(prisma, realtime)));
 
   app.use(() => {
     throw new HttpError(404, 'NOT_FOUND', 'Rota não encontrada');
