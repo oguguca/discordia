@@ -197,16 +197,53 @@ export function useUpdateProfile() {
   });
 }
 
-/** Foto de perfil: o arquivo vai como corpo binário, com o tipo dele no `Content-Type`. */
+/** Imagem: o arquivo vai como corpo binário, com o tipo dele no `Content-Type`. */
+function putImage<T>(path: string, file: Blob): Promise<T> {
+  return api.request<T>(path, {
+    method: 'PUT',
+    body: file,
+    headers: { 'Content-Type': file.type },
+  });
+}
+
 export function useUploadAvatar() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (file: Blob) =>
-      api.request<AuthUser>('/users/me/avatar', {
-        method: 'PUT',
-        body: file,
-        headers: { 'Content-Type': file.type },
-      }),
+    mutationFn: (file: Blob) => putImage<AuthUser>('/users/me/avatar', file),
     onSuccess: (user) => applyOwnProfile(client, user),
+  });
+}
+
+export function useUploadBanner() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (file: Blob) => putImage<AuthUser>('/users/me/banner', file),
+    onSuccess: (user) => applyOwnProfile(client, user),
+  });
+}
+
+export function useRemoveBanner() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.request<AuthUser>('/users/me/banner', { method: 'DELETE' }),
+    onSuccess: (user) => applyOwnProfile(client, user),
+  });
+}
+
+export function useUploadServerIcon() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ serverId, file }: { serverId: string; file: Blob }) =>
+      putImage<ServerSummary>(`/servers/${serverId}/icon`, file),
+    onSuccess: (server) => applyServerSummary(client, server),
+  });
+}
+
+export function useRemoveServerIcon() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (serverId: string) =>
+      api.request<ServerSummary>(`/servers/${serverId}/icon`, { method: 'DELETE' }),
+    onSuccess: (server) => applyServerSummary(client, server),
   });
 }
