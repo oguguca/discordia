@@ -8,6 +8,9 @@ import { type Direction, RoleRow } from './RoleRow';
 import { useCreateRole, useReorderRoles, useRoles } from './queries';
 import { moveRole } from './reorder';
 
+/** Tipo próprio: com text/plain, soltar a linha num campo de texto colava o id do cargo. */
+const ROLE_DRAG_TYPE = 'application/x-discordia-role';
+
 /** Aba "Cargos" das configurações do servidor: a lista à esquerda, o cargo escolhido à direita. */
 export function RolesTab({ serverId }: { serverId: string }) {
   const roles = useRoles(serverId);
@@ -89,6 +92,7 @@ export function RolesTab({ serverId }: { serverId: string }) {
   }
 
   function onDrop(e: DragEvent<HTMLLIElement>, to: number) {
+    if (!e.dataTransfer.types.includes(ROLE_DRAG_TYPE)) return;
     e.preventDefault();
     if (dragIndex !== null) move(dragIndex, to);
     endDrag();
@@ -152,11 +156,12 @@ export function RolesTab({ serverId }: { serverId: string }) {
                   }
                   onDragStart={(e) => {
                     e.dataTransfer.effectAllowed = 'move';
-                    e.dataTransfer.setData('text/plain', role.id);
+                    e.dataTransfer.setData(ROLE_DRAG_TYPE, role.id);
                     setDragIndex(index);
                   }}
                   onDragOver={(e) => {
-                    if (dragIndex === null) return;
+                    if (dragIndex === null || !e.dataTransfer.types.includes(ROLE_DRAG_TYPE))
+                      return;
                     e.preventDefault();
                     e.dataTransfer.dropEffect = 'move';
                     setOverIndex(index);
@@ -186,6 +191,7 @@ export function RolesTab({ serverId }: { serverId: string }) {
             role={selected}
             memberCount={counts.get(selected.id) ?? 0}
             members={members.data}
+            membersFailed={members.isError}
             justCreated={selected.id === createdId}
             onDeleted={() => requestAnimationFrame(() => createRef.current?.focus())}
           />
