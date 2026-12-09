@@ -63,6 +63,18 @@ export function createUsersService(prisma: PrismaClient, env: Env, realtime: Rea
     async setAvatar(userId: string, bytes: Uint8Array | undefined): Promise<AuthUser> {
       return replaceImage(userId, 'avatars', 'avatarPath', bytes);
     },
+
+    async setBanner(userId: string, bytes: Uint8Array | undefined): Promise<AuthUser> {
+      return replaceImage(userId, 'banners', 'bannerPath', bytes);
+    },
+
+    async removeBanner(userId: string): Promise<AuthUser> {
+      const current = await findUser(userId);
+      const user = await prisma.user.update({ where: { id: userId }, data: { bannerPath: null } });
+      await uploads.remove(current.bannerPath);
+      await broadcastUpdate(user);
+      return toAuthUser(user, env);
+    },
   };
 }
 

@@ -165,3 +165,88 @@ describe('avatar', () => {
     expect(user?.avatarPath).toBeNull();
   });
 });
+
+function uploadBanner(token: string, bytes: Buffer, contentType = 'image/png') {
+  return request(app)
+    .put('/users/me/banner')
+    .set(bearer(token))
+    .set('Content-Type', contentType)
+    .send(bytes);
+}
+
+async function bannerFiles() {
+  return readdir(join(env.UPLOADS_DIR, 'banners')).catch(() => []);
+}
+
+/** PNG com cabeçalho válido e o tamanho total pedido. */
+function pngOfSize(size: number) {
+  const buf = Buffer.alloc(size);
+  PNG.copy(buf);
+  return buf;
+}
+
+describe('banner', () => {
+  it('uploads a banner, replaces it and deletes the old file', async () => {
+    const ana = await signUp(app, 'Ana');
+    const server = await createServerAs(app, ana.token);
+
+    const res = await uploadBanner(ana.token, PNG);
+    expect(res.status).toBe(200);
+    const first = res.body.bannerUrl;
+    expect(first).toMatch(
+      new RegExp(`^${env.PUBLIC_URL}/uploads/banners/${ana.user.id}-[0-9a-f]{8}\\.png$`),
+    );
+    expect(existsSync(fileOf(first))).toBe(true);
+    expect(realtime.emitted).toEqual([
+      {
+        serverId: server.id,
+        event: 'user:updated',
+        payload: {
+          user: { id: ana.user.id, displayName: 'Ana', avatarUrl: null, bannerUrl: first },
+        },
+      },
+    ]);
+
+    const again = await uploadBanner(ana.token, JPEG, 'image/jpeg');
+    expect(again.status).toBe(200);
+    const second = again.body.bannerUrl;
+    expect(second).toMatch(/\.jpeg$/);
+    expect(existsSync(fileOf(second))).toBe(true);
+    expect(existsSync(fileOf(first))).toBe(false);
+  });
+
+  it('accepts a 4 MB banner and rejects bigger ones', async () => {
+    const ana = await signUp(app, 'Ana');
+
+    const ok = await uploadBanner(ana.token, pngOfSize(4 * MB));
+    expect(ok.status).toBe(200);
+
+    const big = await uploadBanner(ana.token, pngOfSize(4 * MB + 1));
+    expect(big.status).toBe(413);
+    expect(big.body.error.message).toBe('Arquivo grande demais (máximo de 4 MB)');
+  });
+
+  it('rejects non-image bytes sent as image/png', async () => {
+    const ana = await signUp(app, 'Ana');
+    const before = await bannerFiles();
+
+    const res = await uploadBanner(ana.token, Buffer.from('só texto, nada de imagem'));
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION');
+    expect(await bannerFiles()).toEqual(before);
+  });
+
+  it('removes the banner', async () => {
+    const ana = await signUp(app, 'Ana');
+    const url = (await uploadBanner(ana.token, PNG)).body.bannerUrl;
+
+    const res = await request(app).delete('/users/me/banner').set(bearer(ana.token));
+    expect(res.status).toBe(200);
+    expect(res.body.bannerUrl).toBeNull();
+    expect(existsSync(fileOf(url))).toBe(false);
+
+    const again = await request(app).delete('/users/me/banner').set(bearer(ana.token));
+    expect(again.status).toBe(200);
+    expect(again.body.bannerUrl).toBeNull();
+  });
+});
