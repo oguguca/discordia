@@ -7,15 +7,22 @@ interface DialogProps {
   onClose(): void;
   title: string;
   description?: ReactNode;
+  /** `lg` para telas com mais de uma coluna, como as configurações do servidor. */
+  size?: 'md' | 'lg';
   children: ReactNode;
 }
+
+const widths = {
+  md: 'w-[min(28rem,calc(100vw-2rem))]',
+  lg: 'w-[min(48rem,calc(100vw-2rem))]',
+};
 
 /**
  * `<dialog>` nativo aberto com `showModal()`: o foco fica preso dentro e o Esc fecha. O
  * conteúdo só existe enquanto está aberto, então cada abertura começa do zero. Um elemento
  * com `data-autofocus` recebe o foco inicial.
  */
-export function Dialog({ open, onClose, title, description, children }: DialogProps) {
+export function Dialog({ open, onClose, title, description, size = 'md', children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descriptionId = useId();
@@ -40,7 +47,7 @@ export function Dialog({ open, onClose, title, description, children }: DialogPr
       }}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
-      className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-xl border border-night-600 bg-night-800 text-chalk-100 shadow-2xl shadow-black/50 transition-[opacity,scale] duration-150 backdrop:bg-night-950/75 motion-reduce:transition-none starting:open:scale-[0.98] starting:open:opacity-0"
+      className={`m-auto ${widths[size]} rounded-xl border border-night-600 bg-night-800 text-chalk-100 shadow-2xl shadow-black/50 transition-[opacity,scale] duration-150 backdrop:bg-night-950/75 motion-reduce:transition-none starting:open:scale-[0.98] starting:open:opacity-0`}
     >
       {open && (
         <div className="p-6">

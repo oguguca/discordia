@@ -1,12 +1,8 @@
-import { type ServerSummary, updateServerInput } from '@discordia/shared';
-import { type FormEvent, useId, useState } from 'react';
-import { Button } from '../../components/Button';
-import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { Dialog, DialogActions } from '../../components/Dialog';
-import { Field } from '../../components/Field';
-import { errorMessage } from '../../lib/apiClient';
-import { fieldErrors } from '../auth/fieldErrors';
-import { useDeleteServer, useUpdateServer } from './queries';
+import type { ServerSummary } from '@discordia/shared';
+import { type KeyboardEvent, useId, useRef, useState } from 'react';
+import { Dialog } from '../../components/Dialog';
+import { RolesTab } from '../roles/RolesTab';
+import { ServerOverviewTab } from './ServerOverviewTab';
 
 interface Props {
   server: ServerSummary;
@@ -14,88 +10,100 @@ interface Props {
   onClose(): void;
 }
 
-/** Só para o dono: renomear e apagar o servidor. */
+const TABS = [
+  { key: 'overview', label: 'Visão geral' },
+  { key: 'roles', label: 'Cargos' },
+] as const;
+
+type TabKey = (typeof TABS)[number]['key'];
+
+/** Só para o dono: imagem, nome, cargos e apagar o servidor. */
 export function ServerSettingsDialog({ server, open, onClose }: Props) {
   return (
-    <Dialog open={open} onClose={onClose} title="Configurações do servidor">
-      <ServerSettingsBody server={server} onClose={onClose} />
+    <Dialog open={open} onClose={onClose} title="Configurações do servidor" size="lg">
+      <ServerSettingsTabs server={server} onClose={onClose} />
     </Dialog>
   );
 }
 
-function ServerSettingsBody({ server, onClose }: { server: ServerSummary; onClose(): void }) {
-  const update = useUpdateServer();
-  const remove = useDeleteServer();
-  const [error, setError] = useState<string | undefined>();
-  const [confirming, setConfirming] = useState(false);
-  const deleteHeadingId = useId();
+/** Abas no padrão WAI-ARIA: as setas trocam e já mostram a aba, o Tab entra no painel. */
+function ServerSettingsTabs({ server, onClose }: { server: ServerSummary; onClose(): void }) {
+  const baseId = useId();
+  const [active, setActive] = useState<TabKey>('overview');
+  const tabRefs = useRef(new Map<TabKey, HTMLButtonElement>());
+  const tabId = (key: TabKey) => `${baseId}-tab-${key}`;
+  const panelId = (key: TabKey) => `${baseId}-panel-${key}`;
 
-  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    const index = TABS.findIndex((t) => t.key === active);
+    let next: number;
+    if (e.key === 'ArrowRight') next = (index + 1) % TABS.length;
+    else if (e.key === 'ArrowLeft') next = (index - 1 + TABS.length) % TABS.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = TABS.length - 1;
+    else return;
     e.preventDefault();
-    const parsed = updateServerInput.safeParse({
-      name: new FormData(e.currentTarget).get('name'),
-    });
-    if (!parsed.success) {
-      setError(fieldErrors(parsed.error).name);
-      return;
-    }
-    setError(undefined);
-    try {
-      await update.mutateAsync({ serverId: server.id, ...parsed.data });
-      onClose();
-    } catch (err) {
-      setError(errorMessage(err, 'Não foi possível renomear o servidor.'));
-    }
+    const key = TABS[next]?.key;
+    if (!key) return;
+    setActive(key);
+    tabRefs.current.get(key)?.focus();
   }
 
   return (
     <>
-      <form onSubmit={onSubmit} noValidate>
-        <Field
-          label="Nome do servidor"
-          name="name"
-          defaultValue={server.name}
-          maxLength={50}
-          error={error}
-          data-autofocus
-        />
-        <DialogActions>
-          <Button type="button" variant="quiet" onClick={onClose}>
-            Cancelar
-          </Button>
-          <Button type="submit" disabled={update.isPending}>
-            {update.isPending ? 'Salvando…' : 'Salvar nome'}
-          </Button>
-        </DialogActions>
-      </form>
-
-      <section aria-labelledby={deleteHeadingId} className="mt-8 border-t border-night-600 pt-6">
-        <h3 id={deleteHeadingId} className="font-semibold">
-          Apagar servidor
-        </h3>
-        <p className="mt-1 text-sm text-chalk-300">
-          Some para todo mundo, com os canais e todas as mensagens.
-        </p>
-        <button
-          type="button"
-          onClick={() => setConfirming(true)}
-          className="mt-4 rounded-md border border-coral-400/60 px-4 py-2 text-sm font-semibold text-coral-400 transition-colors hover:bg-coral-400/10"
-        >
-          Apagar servidor
-        </button>
-      </section>
-
-      <ConfirmDialog
-        open={confirming}
-        onClose={() => setConfirming(false)}
-        title={`Apagar ${server.name}?`}
-        confirmLabel="Apagar servidor"
-        onConfirm={() => remove.mutateAsync(server.id)}
+      <div
+        role="tablist"
+        aria-label="Seções das configurações"
+        onKeyDown={onKeyDown}
+        className="-mt-1 flex gap-1 border-b border-night-600"
       >
-        Os canais e todas as mensagens de <strong className="text-chalk-100">{server.name}</strong>{' '}
-        serão apagados para todo mundo, e ninguém mais vai conseguir entrar nele. Não dá para
-        desfazer.
-      </ConfirmDialog>
+        {TABS.map((tab) => {
+          const selected = tab.key === active;
+          return (
+            <button
+              key={tab.key}
+              ref={(el) => {
+                if (el) tabRefs.current.set(tab.key, el);
+                else tabRefs.current.delete(tab.key);
+              }}
+              type="button"
+              role="tab"
+              id={tabId(tab.key)}
+              aria-selected={selected}
+              aria-controls={panelId(tab.key)}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => setActive(tab.key)}
+              className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
+                selected
+                  ? 'border-marigold-400 text-chalk-100'
+                  : 'border-transparent text-chalk-300 hover:text-chalk-100'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* os dois painéis ficam montados: trocar de aba não perde o que já foi digitado */}
+      <div
+        role="tabpanel"
+        id={panelId('overview')}
+        aria-labelledby={tabId('overview')}
+        hidden={active !== 'overview'}
+        className="pt-6"
+      >
+        <ServerOverviewTab server={server} onClose={onClose} />
+      </div>
+      <div
+        role="tabpanel"
+        id={panelId('roles')}
+        aria-labelledby={tabId('roles')}
+        hidden={active !== 'roles'}
+        className="pt-6"
+      >
+        <RolesTab serverId={server.id} />
+      </div>
     </>
   );
 }
