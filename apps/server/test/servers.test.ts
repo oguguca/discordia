@@ -34,6 +34,7 @@ describe('servers', () => {
       id: expect.any(String),
       name: 'Amigos',
       ownerId: ana.user.id,
+      iconUrl: null,
       channels: [
         { id: expect.any(String), serverId: res.body.id, name: 'geral', type: 'TEXT', position: 0 },
         {
@@ -67,8 +68,8 @@ describe('servers', () => {
     const res = await request(app).get('/servers').set(bearer(ana.token));
     expect(res.status).toBe(200);
     expect(res.body).toEqual([
-      { id: first.id, name: 'Primeiro', ownerId: ana.user.id },
-      { id: second.id, name: 'Segundo', ownerId: ana.user.id },
+      { id: first.id, name: 'Primeiro', ownerId: ana.user.id, iconUrl: null },
+      { id: second.id, name: 'Segundo', ownerId: ana.user.id, iconUrl: null },
     ]);
   });
 
@@ -119,7 +120,12 @@ describe('servers', () => {
       .set(bearer(ana.token))
       .send({ name: 'Novo nome' });
     expect(renamed.status).toBe(200);
-    expect(renamed.body).toEqual({ id: server.id, name: 'Novo nome', ownerId: ana.user.id });
+    expect(renamed.body).toEqual({
+      id: server.id,
+      name: 'Novo nome',
+      ownerId: ana.user.id,
+      iconUrl: null,
+    });
     expect(realtime.emitted).toEqual([
       { serverId: server.id, event: 'server:updated', payload: { server: renamed.body } },
     ]);
@@ -155,16 +161,18 @@ describe('servers', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual([
       {
-        user: { id: ana.user.id, displayName: 'Ana', avatarUrl: null },
+        user: { id: ana.user.id, displayName: 'Ana', avatarUrl: null, bannerUrl: null },
         role: 'OWNER',
         joinedAt: expect.any(String),
         online: false,
+        roleIds: [],
       },
       {
-        user: { id: bia.user.id, displayName: 'Bia', avatarUrl: null },
+        user: { id: bia.user.id, displayName: 'Bia', avatarUrl: null, bannerUrl: null },
         role: 'MEMBER',
         joinedAt: expect.any(String),
         online: true,
+        roleIds: [],
       },
     ]);
   });

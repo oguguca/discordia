@@ -37,6 +37,7 @@ export function VoiceParticipants({ channel }: { channel: ChannelView }) {
           id,
           displayName: 'Usuário',
           avatarUrl: null,
+          bannerUrl: null,
         };
         if (!room) return <ParticipantRow key={id} user={person} />;
         if (id === user?.id) {

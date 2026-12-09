@@ -90,7 +90,7 @@ describe('socket connection', () => {
     const socket = await connect(ana.token);
 
     const received = waitFor(socket, 'server:updated');
-    const summary = { id: server.id, name: 'Novo nome', ownerId: ana.user.id };
+    const summary = { id: server.id, name: 'Novo nome', ownerId: ana.user.id, iconUrl: null };
     realtime.emitToServer(server.id, 'server:updated', { server: summary });
     expect(await received).toEqual({ server: summary });
   });

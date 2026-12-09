@@ -85,10 +85,11 @@ describe('invites', () => {
         payload: {
           serverId: server.id,
           member: {
-            user: { id: bia.user.id, displayName: 'Bia', avatarUrl: null },
+            user: { id: bia.user.id, displayName: 'Bia', avatarUrl: null, bannerUrl: null },
             role: 'MEMBER',
             joinedAt: member?.joinedAt.toISOString(),
             online: false,
+            roleIds: [],
           },
         },
       },

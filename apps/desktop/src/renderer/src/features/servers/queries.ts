@@ -28,7 +28,12 @@ const json = (method: string, body: unknown): RequestInit => ({
 
 /** Servidor criado ou em que acabou de entrar. */
 export function addServer(client: QueryClient, detail: ServerDetail): void {
-  const summary: ServerSummary = { id: detail.id, name: detail.name, ownerId: detail.ownerId };
+  const summary: ServerSummary = {
+    id: detail.id,
+    name: detail.name,
+    ownerId: detail.ownerId,
+    iconUrl: detail.iconUrl,
+  };
   client.setQueryData<ServerSummary[]>(qk.servers, (list) => {
     if (!list) return list;
     return list.some((s) => s.id === detail.id) ? list : [...list, summary];
@@ -77,7 +82,12 @@ export function applyUser(client: QueryClient, user: PublicUser): void {
 
 function applyOwnProfile(client: QueryClient, user: AuthUser): void {
   sessionStore.setUser(user);
-  applyUser(client, { id: user.id, displayName: user.displayName, avatarUrl: user.avatarUrl });
+  applyUser(client, {
+    id: user.id,
+    displayName: user.displayName,
+    avatarUrl: user.avatarUrl,
+    bannerUrl: user.bannerUrl,
+  });
 }
 
 // ---------- queries

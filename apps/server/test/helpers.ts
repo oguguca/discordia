@@ -36,7 +36,7 @@ type TestPrisma = ReturnType<typeof createTestContext>['prisma'];
 
 export async function resetDatabase(prisma: TestPrisma) {
   await prisma.$executeRawUnsafe(
-    `TRUNCATE TABLE "${TEST_SCHEMA}"."Message", "${TEST_SCHEMA}"."Channel", "${TEST_SCHEMA}"."Invite", "${TEST_SCHEMA}"."Member", "${TEST_SCHEMA}"."Server", "${TEST_SCHEMA}"."RefreshToken", "${TEST_SCHEMA}"."User" CASCADE`,
+    `TRUNCATE TABLE "${TEST_SCHEMA}"."RoleAssignment", "${TEST_SCHEMA}"."Role", "${TEST_SCHEMA}"."Message", "${TEST_SCHEMA}"."Channel", "${TEST_SCHEMA}"."Invite", "${TEST_SCHEMA}"."Member", "${TEST_SCHEMA}"."Server", "${TEST_SCHEMA}"."RefreshToken", "${TEST_SCHEMA}"."User" CASCADE`,
   );
 }
 

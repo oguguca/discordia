@@ -3,7 +3,13 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { AuthError, createAuthClient } from './authClient';
 import type { StoredRefresh, TokenStore } from './tokenStore';
 
-const user = { id: 'u1', email: 'ana@email.com', displayName: 'Ana', avatarUrl: null };
+const user = {
+  id: 'u1',
+  email: 'ana@email.com',
+  displayName: 'Ana',
+  avatarUrl: null,
+  bannerUrl: null,
+};
 
 function authResponse(n: number, persistent: boolean): AuthResponse {
   return {

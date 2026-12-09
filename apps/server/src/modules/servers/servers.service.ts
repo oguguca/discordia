@@ -11,7 +11,7 @@ import type { Channel, Member, Prisma, Server, User } from '../../generated/pris
 import { HttpError } from '../../http/errors';
 import type { PrismaClient } from '../../lib/prisma';
 import type { Realtime } from '../../realtime';
-import { toPublicUser } from '../users/publicUser';
+import { toPublicUser, uploadUrl } from '../users/publicUser';
 import type { VoiceService } from '../voice/voice.service';
 import { requireMember, requireOwner } from './access';
 
@@ -22,8 +22,22 @@ export const CHANNEL_ORDER = [
   { createdAt: 'asc' },
 ] satisfies Prisma.ChannelOrderByWithRelationInput[];
 
-export function toServerSummary(server: Server): ServerSummary {
-  return { id: server.id, name: server.name, ownerId: server.ownerId };
+/** Membro com o usuário e os cargos, do mais alto para o mais baixo. */
+export const MEMBER_INCLUDE = {
+  user: true,
+  roles: {
+    select: { roleId: true },
+    orderBy: [{ role: { position: 'desc' } }, { role: { createdAt: 'asc' } }],
+  },
+} satisfies Prisma.MemberInclude;
+
+export function toServerSummary(server: Server, env: Pick<Env, 'PUBLIC_URL'>): ServerSummary {
+  return {
+    id: server.id,
+    name: server.name,
+    ownerId: server.ownerId,
+    iconUrl: uploadUrl(env, server.iconPath),
+  };
 }
 
 export function toChannelView(channel: Channel): ChannelView {
@@ -37,7 +51,7 @@ export function toChannelView(channel: Channel): ChannelView {
 }
 
 export function toMemberView(
-  member: Member & { user: User },
+  member: Member & { user: User; roles: { roleId: string }[] },
   env: Pick<Env, 'PUBLIC_URL'>,
   realtime: Pick<Realtime, 'isOnline'>,
 ): MemberView {
@@ -46,16 +60,21 @@ export function toMemberView(
     role: member.role,
     joinedAt: member.joinedAt.toISOString(),
     online: realtime.isOnline(member.userId),
+    roleIds: member.roles.map((r) => r.roleId),
   };
 }
 
-function toServerDetail(server: Server & { channels: Channel[] }): ServerDetail {
-  return { ...toServerSummary(server), channels: server.channels.map(toChannelView) };
+function toServerDetail(
+  server: Server & { channels: Channel[] },
+  env: Pick<Env, 'PUBLIC_URL'>,
+): ServerDetail {
+  return { ...toServerSummary(server, env), channels: server.channels.map(toChannelView) };
 }
 
 /** Servidor com os canais, sem checar acesso (quem chama já checou). */
 export async function findServerDetail(
   prisma: PrismaClient,
+  env: Pick<Env, 'PUBLIC_URL'>,
   serverId: string,
 ): Promise<ServerDetail> {
   const server = await prisma.server.findUnique({
@@ -63,7 +82,7 @@ export async function findServerDetail(
     include: { channels: { orderBy: CHANNEL_ORDER } },
   });
   if (!server) throw new HttpError(404, 'NOT_FOUND', 'Servidor não encontrado');
-  return toServerDetail(server);
+  return toServerDetail(server, env);
 }
 
 export function createServersService(
@@ -79,7 +98,7 @@ export function createServersService(
         orderBy: { joinedAt: 'asc' },
         include: { server: true },
       });
-      return memberships.map((m) => toServerSummary(m.server));
+      return memberships.map((m) => toServerSummary(m.server, env));
     },
 
     async create(userId: string, input: CreateServerInput): Promise<ServerDetail> {
@@ -98,12 +117,12 @@ export function createServersService(
         include: { channels: { orderBy: CHANNEL_ORDER } },
       });
       realtime.joinServer(userId, server.id);
-      return toServerDetail(server);
+      return toServerDetail(server, env);
     },
 
     async get(userId: string, serverId: string): Promise<ServerDetail> {
       await requireMember(prisma, serverId, userId);
-      return findServerDetail(prisma, serverId);
+      return findServerDetail(prisma, env, serverId);
     },
 
     async rename(
@@ -116,7 +135,7 @@ export function createServersService(
         where: { id: serverId },
         data: { name: input.name },
       });
-      const summary = toServerSummary(server);
+      const summary = toServerSummary(server, env);
       realtime.emitToServer(serverId, 'server:updated', { server: summary });
       return summary;
     },
@@ -139,7 +158,7 @@ export function createServersService(
       const members = await prisma.member.findMany({
         where: { serverId },
         orderBy: { joinedAt: 'asc' },
-        include: { user: true },
+        include: MEMBER_INCLUDE,
       });
       return members.map((m) => toMemberView(m, env, realtime));
     },

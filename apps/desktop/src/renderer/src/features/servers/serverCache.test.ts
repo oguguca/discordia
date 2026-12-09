@@ -10,10 +10,11 @@ import {
 
 function member(id: string, displayName: string, online: boolean): MemberView {
   return {
-    user: { id, displayName, avatarUrl: null },
+    user: { id, displayName, avatarUrl: null, bannerUrl: null },
     role: 'MEMBER',
     joinedAt: '2026-12-06T12:00:00.000Z',
     online,
+    roleIds: [],
   };
 }
 
@@ -25,6 +26,7 @@ const detail: ServerDetail = {
   id: 's1',
   name: 'Turma',
   ownerId: 'u1',
+  iconUrl: null,
   channels: [channel('geral', 'TEXT', 0), channel('voz', 'VOICE', 0)],
 };
 

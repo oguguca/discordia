@@ -7,7 +7,7 @@ import type { PrismaClient } from '../../lib/prisma';
 import type { Realtime } from '../../realtime';
 import { requireMember } from '../servers/access';
 import { generateInviteCode } from '../servers/inviteCode';
-import { findServerDetail, toMemberView } from '../servers/servers.service';
+import { findServerDetail, MEMBER_INCLUDE, toMemberView } from '../servers/servers.service';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_CODE_ATTEMPTS = 3;
@@ -70,7 +70,7 @@ export function createInvitesService(prisma: PrismaClient, env: Env, realtime: R
       const existing = await prisma.member.findUnique({
         where: { serverId_userId: { serverId, userId } },
       });
-      if (existing) return findServerDetail(prisma, serverId);
+      if (existing) return findServerDetail(prisma, env, serverId);
 
       let member;
       try {
@@ -96,11 +96,11 @@ export function createInvitesService(prisma: PrismaClient, env: Env, realtime: R
               expired ? 'Este convite expirou' : 'Este convite atingiu o limite de usos',
             );
           }
-          return tx.member.create({ data: { serverId, userId }, include: { user: true } });
+          return tx.member.create({ data: { serverId, userId }, include: MEMBER_INCLUDE });
         });
       } catch (e) {
         // Outra requisição do mesmo usuário entrou primeiro; a transação desfez o uso.
-        if (isUniqueViolation(e)) return findServerDetail(prisma, serverId);
+        if (isUniqueViolation(e)) return findServerDetail(prisma, env, serverId);
         throw e;
       }
 
@@ -109,7 +109,7 @@ export function createInvitesService(prisma: PrismaClient, env: Env, realtime: R
         member: toMemberView(member, env, realtime),
       });
       realtime.joinServer(userId, serverId);
-      return findServerDetail(prisma, serverId);
+      return findServerDetail(prisma, env, serverId);
     },
   };
 }

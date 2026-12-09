@@ -60,9 +60,10 @@ describe('profile', () => {
       email: 'ana@email.com',
       displayName: 'Ana Clara',
       avatarUrl: null,
+      bannerUrl: null,
     });
 
-    const user = { id: ana.user.id, displayName: 'Ana Clara', avatarUrl: null };
+    const user = { id: ana.user.id, displayName: 'Ana Clara', avatarUrl: null, bannerUrl: null };
     expect(realtime.emitted).toEqual(
       expect.arrayContaining([
         { serverId: first.id, event: 'user:updated', payload: { user } },
@@ -96,7 +97,7 @@ describe('avatar', () => {
       {
         serverId: server.id,
         event: 'user:updated',
-        payload: { user: { id: ana.user.id, displayName: 'Ana', avatarUrl } },
+        payload: { user: { id: ana.user.id, displayName: 'Ana', avatarUrl, bannerUrl: null } },
       },
     ]);
 

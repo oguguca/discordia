@@ -13,6 +13,7 @@ model User {
   passwordHash String
   displayName  String
   avatarPath   String?
+  bannerPath   String?
   createdAt    DateTime @default(now())
 
   refreshTokens RefreshToken[]
@@ -50,6 +51,7 @@ model Server {
   members  Member[]
   channels Channel[]
   invites  Invite[]
+  roles    Role[]
 }
 
 enum MemberRole {
@@ -63,8 +65,9 @@ model Member {
   role     MemberRole @default(MEMBER)
   joinedAt DateTime   @default(now())
 
-  server Server @relation(fields: [serverId], references: [id], onDelete: Cascade)
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  server Server           @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roles  RoleAssignment[]
 
   @@id([serverId, userId])
   @@index([userId])
@@ -116,4 +119,30 @@ model Message {
   author  User    @relation(fields: [authorId], references: [id], onDelete: Cascade)
 
   @@index([channelId, createdAt(sort: Desc), id(sort: Desc)])
+}
+
+model Role {
+  id        String   @id @default(cuid())
+  serverId  String
+  name      String
+  color     String?
+  position  Int
+  createdAt DateTime @default(now())
+
+  server      Server           @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  assignments RoleAssignment[]
+
+  @@index([serverId])
+}
+
+model RoleAssignment {
+  serverId String
+  userId   String
+  roleId   String
+
+  member Member @relation(fields: [serverId, userId], references: [serverId, userId], onDelete: Cascade)
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([serverId, userId, roleId])
+  @@index([roleId])
 }
