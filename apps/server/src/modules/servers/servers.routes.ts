@@ -1,5 +1,11 @@
-import { createInviteInput, createServerInput, updateServerInput } from '@discordia/shared';
+import {
+  SERVER_ICON_MAX_BYTES,
+  createInviteInput,
+  createServerInput,
+  updateServerInput,
+} from '@discordia/shared';
 import { Router } from 'express';
+import { readImage } from '../../http/readImage';
 import { currentUserId } from '../../http/requireAuth';
 import { parse } from '../../http/validate';
 import type { InvitesService } from '../invites/invites.service';
@@ -35,6 +41,16 @@ export function serversRoutes(
   router.delete('/:serverId', async (req, res) => {
     await servers.remove(currentUserId(req), req.params.serverId);
     res.status(204).end();
+  });
+
+  router.put('/:serverId/icon', readImage(SERVER_ICON_MAX_BYTES), async (req, res) => {
+    const body: unknown = req.body;
+    const bytes = Buffer.isBuffer(body) ? body : undefined;
+    res.json(await servers.setIcon(currentUserId(req), req.params.serverId, bytes));
+  });
+
+  router.delete('/:serverId/icon', async (req, res) => {
+    res.json(await servers.removeIcon(currentUserId(req), req.params.serverId));
   });
 
   router.get('/:serverId/members', async (req, res) => {

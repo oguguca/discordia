@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { resetFakeRealtime } from './fakeRealtime';
@@ -10,7 +13,7 @@ import {
   signUp,
 } from './helpers';
 
-const { app, prisma, realtime } = createTestContext();
+const { app, env, prisma, realtime } = createTestContext();
 
 beforeEach(async () => {
   await resetDatabase(prisma);
@@ -19,6 +22,7 @@ beforeEach(async () => {
 
 afterAll(async () => {
   await prisma.$disconnect();
+  await rm(env.UPLOADS_DIR, { recursive: true, force: true });
 });
 
 describe('servers', () => {
@@ -175,5 +179,107 @@ describe('servers', () => {
         roleIds: [],
       },
     ]);
+  });
+});
+
+const PNG = Buffer.concat([
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  Buffer.from('resto do png'),
+]);
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('resto do jpeg')]);
+
+function putIcon(token: string, serverId: string, bytes: Buffer, contentType = 'image/png') {
+  return request(app)
+    .put(`/servers/${serverId}/icon`)
+    .set(bearer(token))
+    .set('Content-Type', contentType)
+    .send(bytes);
+}
+
+function fileOf(url: string) {
+  return join(env.UPLOADS_DIR, url.slice(`${env.PUBLIC_URL}/uploads/`.length));
+}
+
+describe('server icon', () => {
+  it('owner sets, replaces and removes the server icon', async () => {
+    const ana = await signUp(app, 'Ana');
+    const server = await createServerAs(app, ana.token, 'Amigos');
+
+    const res = await putIcon(ana.token, server.id, PNG);
+    expect(res.status).toBe(200);
+    const first = res.body.iconUrl;
+    expect(first).toMatch(
+      new RegExp(`^${env.PUBLIC_URL}/uploads/icons/${server.id}-[0-9a-f]{8}\\.png$`),
+    );
+    expect(existsSync(fileOf(first))).toBe(true);
+    expect(realtime.emitted).toEqual([
+      {
+        serverId: server.id,
+        event: 'server:updated',
+        payload: {
+          server: { id: server.id, name: 'Amigos', ownerId: ana.user.id, iconUrl: first },
+        },
+      },
+    ]);
+
+    const again = await putIcon(ana.token, server.id, JPEG, 'image/jpeg');
+    expect(again.status).toBe(200);
+    const second = again.body.iconUrl;
+    expect(second).toMatch(/\.jpeg$/);
+    expect(existsSync(fileOf(second))).toBe(true);
+    expect(existsSync(fileOf(first))).toBe(false);
+    expect(realtime.emitted).toHaveLength(2);
+
+    const list = await request(app).get('/servers').set(bearer(ana.token));
+    expect(list.body[0].iconUrl).toBe(second);
+
+    const removed = await request(app).delete(`/servers/${server.id}/icon`).set(bearer(ana.token));
+    expect(removed.status).toBe(200);
+    expect(removed.body.iconUrl).toBeNull();
+    expect(existsSync(fileOf(second))).toBe(false);
+    expect(realtime.emitted).toHaveLength(3);
+    expect(realtime.emitted[2]).toMatchObject({
+      event: 'server:updated',
+      payload: { server: { iconUrl: null } },
+    });
+  });
+
+  it('member cannot change the icon, non-member gets 404', async () => {
+    const ana = await signUp(app, 'Ana');
+    const bia = await signUp(app, 'Bia');
+    const caio = await signUp(app, 'Caio');
+    const server = await createServerAs(app, ana.token);
+    await addMember(prisma, server.id, bia.user.id);
+
+    expect((await putIcon(bia.token, server.id, PNG)).status).toBe(403);
+    expect(
+      (await request(app).delete(`/servers/${server.id}/icon`).set(bearer(bia.token))).status,
+    ).toBe(403);
+    expect((await putIcon(caio.token, server.id, PNG)).status).toBe(404);
+    expect(
+      (await request(app).delete(`/servers/${server.id}/icon`).set(bearer(caio.token))).status,
+    ).toBe(404);
+  });
+
+  it('rejects a 2 MB + 1 icon', async () => {
+    const ana = await signUp(app, 'Ana');
+    const server = await createServerAs(app, ana.token);
+    const big = Buffer.alloc(2 * 1024 * 1024 + 1);
+    PNG.copy(big);
+
+    const res = await putIcon(ana.token, server.id, big);
+    expect(res.status).toBe(413);
+    expect(res.body.error.message).toBe('Arquivo grande demais (máximo de 2 MB)');
+  });
+
+  it('deleting the server deletes its icon file', async () => {
+    const ana = await signUp(app, 'Ana');
+    const server = await createServerAs(app, ana.token);
+    const url = (await putIcon(ana.token, server.id, PNG)).body.iconUrl;
+    expect(existsSync(fileOf(url))).toBe(true);
+
+    const res = await request(app).delete(`/servers/${server.id}`).set(bearer(ana.token));
+    expect(res.status).toBe(204);
+    expect(existsSync(fileOf(url))).toBe(false);
   });
 });

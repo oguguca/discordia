@@ -10,6 +10,7 @@ import type { Env } from '../../env';
 import type { Channel, Member, Prisma, Server, User } from '../../generated/prisma/client';
 import { HttpError } from '../../http/errors';
 import type { PrismaClient } from '../../lib/prisma';
+import { createUploads } from '../../lib/uploads';
 import type { Realtime } from '../../realtime';
 import { toPublicUser, uploadUrl } from '../users/publicUser';
 import type { VoiceService } from '../voice/voice.service';
@@ -91,6 +92,8 @@ export function createServersService(
   realtime: Realtime,
   voice: Pick<VoiceService, 'closeChannel'>,
 ) {
+  const uploads = createUploads(env.UPLOADS_DIR);
+
   return {
     async list(userId: string): Promise<ServerSummary[]> {
       const memberships = await prisma.member.findMany({
@@ -142,6 +145,7 @@ export function createServersService(
 
     async remove(userId: string, serverId: string): Promise<void> {
       await requireOwner(prisma, serverId, userId);
+      const server = await prisma.server.findUniqueOrThrow({ where: { id: serverId } });
       // Lidos antes: o delete leva os canais junto.
       const voiceChannels = await prisma.channel.findMany({
         where: { serverId, type: 'VOICE' },
@@ -151,6 +155,42 @@ export function createServersService(
       realtime.emitToServer(serverId, 'server:deleted', { serverId });
       await Promise.all(voiceChannels.map(({ id }) => voice.closeChannel(id, serverId)));
       realtime.closeServer(serverId);
+      await uploads.remove(server.iconPath);
+    },
+
+    /** Salva o arquivo novo, grava no banco e só então apaga o antigo. */
+    async setIcon(
+      userId: string,
+      serverId: string,
+      bytes: Uint8Array | undefined,
+    ): Promise<ServerSummary> {
+      await requireOwner(prisma, serverId, userId);
+      const current = await prisma.server.findUniqueOrThrow({ where: { id: serverId } });
+      const path = await uploads.save('icons', serverId, bytes);
+      let server: Server;
+      try {
+        server = await prisma.server.update({ where: { id: serverId }, data: { iconPath: path } });
+      } catch (e) {
+        await uploads.remove(path);
+        throw e;
+      }
+      await uploads.remove(current.iconPath);
+      const summary = toServerSummary(server, env);
+      realtime.emitToServer(serverId, 'server:updated', { server: summary });
+      return summary;
+    },
+
+    async removeIcon(userId: string, serverId: string): Promise<ServerSummary> {
+      await requireOwner(prisma, serverId, userId);
+      const current = await prisma.server.findUniqueOrThrow({ where: { id: serverId } });
+      const server = await prisma.server.update({
+        where: { id: serverId },
+        data: { iconPath: null },
+      });
+      await uploads.remove(current.iconPath);
+      const summary = toServerSummary(server, env);
+      realtime.emitToServer(serverId, 'server:updated', { server: summary });
+      return summary;
     },
 
     async members(userId: string, serverId: string): Promise<MemberView[]> {
