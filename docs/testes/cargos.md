@@ -36,13 +36,17 @@ validação das imagens); este roteiro cobre o que só aparece com duas pessoas 
 | 11 | Ana repete o passo 10 só pelo teclado (Tab, Enter). | Depois de dar um cargo, o foco volta a "Adicionar cargo". Depois de tirar, o foco fica no perfil (não se perde). |
 | 12 | Com o mini perfil da Bia aberto na janela da Ana, parar a API (Ctrl+C) e tentar dar ou tirar um cargo. Depois subir a API de novo. | Aparece um erro dentro do próprio perfil ("Não foi possível dar o cargo a Bia." ou "Não foi possível tirar o cargo de Bia."). Nada muda nos chips. |
 | 13 | Ana apaga o cargo "Jogador" (a confirmação diz quantas pessoas o têm). | O nome da Bia volta na hora para a cor padrão nas duas janelas (ela não tem mais cargo com cor) e "Jogador" some do mini perfil dela. |
-| 14 | Bia sai do servidor. Ana olha as mensagens antigas da Bia. | O autor aparece como "Usuário removido", na cor padrão, e não abre perfil ao clicar. Se a Bia voltar, entra sem nenhum cargo. |
 
 ## Conferências extras
 
 - O dono aparece com a coroa ao lado do nome na lista de membros, também com cargo colorido.
-- Offline, o nome colorido fica mais apagado, como o cinza de quem está offline.
+- Offline, o nome colorido não é apagado (para manter o contraste); o ponto de presença do avatar mostra que a pessoa está offline.
 - Uma cor de cargo bem escura (por exemplo `#202020`) ainda fica legível no nome, clareada.
 - Perto da borda direita da janela (lista de membros), o mini perfil abre do lado esquerdo do
-  nome; perto do fim da tela, abre para cima.
+  nome; perto do fim da tela, abre para cima. No canto de baixo à direita (membro offline no fim
+  da lista), abre à esquerda e para cima, sem sair da tela.
+- Opcional, só no banco (não há rota nem tela para sair ou expulsar): apagar a linha de `Member` da
+  Bia e conferir que as mensagens antigas dela aparecem como "Usuário removido", na cor padrão e sem
+  abrir perfil.
+- Arrastar uma linha de cargo para os campos "Nome do cargo" ou "Hex" não cola nada neles.
 - Nas mensagens, só a primeira de um grupo tem nome e foto clicáveis.
