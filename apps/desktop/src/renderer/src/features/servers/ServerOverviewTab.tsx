@@ -1,5 +1,5 @@
 import { SERVER_ICON_MAX_BYTES, type ServerSummary, updateServerInput } from '@discordia/shared';
-import { type FormEvent, useId, useState } from 'react';
+import { type FormEvent, useId, useRef, useState } from 'react';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { DialogActions } from '../../components/Dialog';
@@ -107,6 +107,7 @@ function ServerImageSection({ server }: { server: ServerSummary }) {
   const headingId = useId();
   const [error, setError] = useState<string | null>(null);
   const busy = upload.isPending || removeIcon.isPending;
+  const pickerInput = useRef<HTMLInputElement>(null);
 
   async function onPick(file: File) {
     setError(null);
@@ -121,6 +122,8 @@ function ServerImageSection({ server }: { server: ServerSummary }) {
     setError(null);
     try {
       await removeIcon.mutateAsync(server.id);
+      // o botão some junto com a imagem: o foco vai para o seletor, dentro do diálogo
+      pickerInput.current?.focus();
     } catch (err) {
       setError(errorMessage(err, 'Não foi possível remover a imagem.'));
     }
@@ -143,6 +146,8 @@ function ServerImageSection({ server }: { server: ServerSummary }) {
             hint="PNG, JPEG ou WebP, até 2 MB."
             maxBytes={SERVER_ICON_MAX_BYTES}
             onPick={(file) => void onPick(file)}
+            disabled={busy}
+            inputRef={pickerInput}
           />
           {server.iconUrl && (
             <button

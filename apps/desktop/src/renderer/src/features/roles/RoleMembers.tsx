@@ -8,10 +8,12 @@ interface Props {
   serverId: string;
   role: RoleView;
   members: MemberView[] | undefined;
+  /** A lista de membros não carregou. */
+  failed?: boolean;
 }
 
 /** Seção "Membros" do cargo: um checkbox por pessoa, que dá ou tira o cargo na hora. */
-export function RoleMembers({ serverId, role, members }: Props) {
+export function RoleMembers({ serverId, role, members, failed = false }: Props) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="mt-8 border-t border-night-600 pt-6">
@@ -19,7 +21,11 @@ export function RoleMembers({ serverId, role, members }: Props) {
         Membros
       </h3>
       <p className="mt-1 text-sm text-chalk-300">Marque quem tem este cargo.</p>
-      {members === undefined ? (
+      {members === undefined && failed ? (
+        <p role="alert" className="mt-3 text-sm text-coral-400">
+          Não foi possível carregar os membros.
+        </p>
+      ) : members === undefined ? (
         <p className="mt-3 text-sm text-chalk-500">Carregando membros…</p>
       ) : (
         <ul className="mt-3 max-h-60 space-y-0.5 overflow-y-auto pr-1">

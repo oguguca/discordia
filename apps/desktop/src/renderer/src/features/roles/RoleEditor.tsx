@@ -15,6 +15,8 @@ interface Props {
   /** Quantas pessoas têm o cargo, para o aviso de apagar. */
   memberCount: number;
   members: MemberView[] | undefined;
+  /** A lista de membros não carregou. */
+  membersFailed: boolean;
   /** Cargo recém-criado: o nome já vem com o foco e selecionado, pronto para trocar. */
   justCreated: boolean;
   onDeleted(): void;
@@ -26,6 +28,7 @@ export function RoleEditor({
   role,
   memberCount,
   members,
+  membersFailed,
   justCreated,
   onDeleted,
 }: Props) {
@@ -93,7 +96,7 @@ export function RoleEditor({
         </div>
       </form>
 
-      <RoleMembers serverId={serverId} role={role} members={members} />
+      <RoleMembers serverId={serverId} role={role} members={members} failed={membersFailed} />
 
       <section aria-labelledby={deleteHeadingId} className="mt-8 border-t border-night-600 pt-6">
         <h3 id={deleteHeadingId} className="font-semibold">
@@ -119,9 +122,11 @@ export function RoleEditor({
           onDeleted();
         }}
       >
-        {memberCount === 0
-          ? 'Ninguém tem este cargo ainda.'
-          : `${memberCount} pessoa(s) têm este cargo. Ele some para todo mundo.`}
+        {members === undefined
+          ? 'Ele some para todo mundo.'
+          : memberCount === 0
+            ? 'Ninguém tem este cargo ainda.'
+            : `${memberCount} pessoa(s) têm este cargo. Ele some para todo mundo.`}
       </ConfirmDialog>
     </div>
   );

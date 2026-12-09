@@ -86,9 +86,12 @@ function MemberGroup({ serverId, title, members, colors }: GroupProps) {
   );
 }
 
-/** Nome na cor do cargo; offline fica mais apagado. Sem cor, o cinza de sempre. */
+/**
+ * Nome na cor do cargo. Offline sem cor fica no cinza apagado; com cor não se reduz a opacidade
+ * (derrubaria o contraste abaixo de 4,5:1), e o ponto offline do avatar já diz o estado.
+ */
 function MemberName({ name, online, color }: { name: string; online: boolean; color?: string }) {
-  const tone = color ? (online ? '' : 'opacity-70') : online ? 'text-chalk-100' : 'text-chalk-500';
+  const tone = color ? '' : online ? 'text-chalk-100' : 'text-chalk-500';
   return (
     <span className={`min-w-0 truncate text-[15px] ${tone}`} style={color ? { color } : undefined}>
       {name}
