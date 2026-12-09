@@ -1,17 +1,24 @@
-import { type AuthUser, updateProfileInput } from '@discordia/shared';
-import { type ChangeEvent, type FormEvent, useEffect, useId, useState } from 'react';
+import {
+  AVATAR_MAX_BYTES,
+  type AuthUser,
+  BANNER_MAX_BYTES,
+  updateProfileInput,
+} from '@discordia/shared';
+import { type FormEvent, useEffect, useState } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { Dialog, DialogActions } from '../../components/Dialog';
 import { Field } from '../../components/Field';
+import { ImagePicker } from '../../components/ImagePicker';
 import { errorMessage } from '../../lib/apiClient';
 import { fieldErrors } from '../auth/fieldErrors';
 import { useSession } from '../auth/sessionStore';
-import { useUpdateProfile, useUploadAvatar } from '../servers/queries';
-
-/** Os mesmos limites da API, para avisar antes de enviar. */
-const AVATAR_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
-const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
+import {
+  useRemoveBanner,
+  useUpdateProfile,
+  useUploadAvatar,
+  useUploadBanner,
+} from '../servers/queries';
 
 interface Props {
   open: boolean;
@@ -30,34 +37,44 @@ export function ProfileDialog({ open, onClose }: Props) {
 function ProfileForm({ user, onClose }: { user: AuthUser; onClose(): void }) {
   const updateProfile = useUpdateProfile();
   const uploadAvatar = useUploadAvatar();
-  const photoHintId = useId();
+  const uploadBanner = useUploadBanner();
+  const removeBanner = useRemoveBanner();
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
-  const [errors, setErrors] = useState<{ displayName?: string; photo?: string; form?: string }>({});
+  const [bannerFile, setBannerFile] = useState<File | null>(null);
+  const [bannerPreview, setBannerPreview] = useState<string | null>(null);
+  const [bannerRemoved, setBannerRemoved] = useState(false);
+  const [errors, setErrors] = useState<{ displayName?: string; form?: string }>({});
   const [busy, setBusy] = useState(false);
 
-  // a prévia é um blob: libera a anterior quando troca ou quando o diálogo fecha
+  // as prévias são blobs: libera a anterior quando troca ou quando o diálogo fecha
   useEffect(() => {
     if (!preview) return;
     return () => URL.revokeObjectURL(preview);
   }, [preview]);
+  useEffect(() => {
+    if (!bannerPreview) return;
+    return () => URL.revokeObjectURL(bannerPreview);
+  }, [bannerPreview]);
 
-  function onPick(e: ChangeEvent<HTMLInputElement>) {
-    const picked = e.target.files?.[0];
-    e.target.value = ''; // permite escolher o mesmo arquivo de novo
-    if (!picked) return;
-    if (!AVATAR_TYPES.includes(picked.type)) {
-      setErrors({ photo: 'Use uma imagem PNG, JPEG ou WebP' });
-      return;
-    }
-    if (picked.size > AVATAR_MAX_BYTES) {
-      setErrors({ photo: 'Arquivo grande demais (máximo de 2 MB)' });
-      return;
-    }
-    setErrors({});
+  function onPickAvatar(picked: File) {
     setFile(picked);
     setPreview(URL.createObjectURL(picked));
   }
+
+  function onPickBanner(picked: File) {
+    setBannerFile(picked);
+    setBannerPreview(URL.createObjectURL(picked));
+    setBannerRemoved(false);
+  }
+
+  function onRemoveBanner() {
+    setBannerFile(null);
+    setBannerPreview(null);
+    setBannerRemoved(true);
+  }
+
+  const bannerSrc = bannerRemoved ? null : (bannerPreview ?? user.bannerUrl);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -75,6 +92,8 @@ function ProfileForm({ user, onClose }: { user: AuthUser; onClose(): void }) {
         await updateProfile.mutateAsync(parsed.data);
       }
       if (file) await uploadAvatar.mutateAsync(file);
+      if (bannerFile) await uploadBanner.mutateAsync(bannerFile);
+      else if (bannerRemoved) await removeBanner.mutateAsync();
       onClose();
     } catch (err) {
       setErrors({ form: errorMessage(err, 'Não foi possível salvar o perfil.') });
@@ -84,27 +103,32 @@ function ProfileForm({ user, onClose }: { user: AuthUser; onClose(): void }) {
 
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-6">
+      <div>
+        <div className="h-[120px] overflow-hidden rounded-lg bg-night-600">
+          {bannerSrc && <img src={bannerSrc} alt="" className="size-full object-cover" />}
+        </div>
+        <div className="mt-3 flex flex-wrap items-start gap-3">
+          <ImagePicker
+            label="Escolher banner"
+            hint="PNG, JPEG ou WebP, até 4 MB."
+            maxBytes={BANNER_MAX_BYTES}
+            onPick={onPickBanner}
+          />
+          {bannerSrc && (
+            <Button type="button" variant="quiet" onClick={onRemoveBanner}>
+              Remover banner
+            </Button>
+          )}
+        </div>
+      </div>
       <div className="flex items-center gap-5">
         <Avatar user={{ ...user, avatarUrl: preview ?? user.avatarUrl }} size={80} />
-        <div className="min-w-0">
-          <label className="inline-flex cursor-pointer rounded-md bg-night-700 px-4 py-2 text-sm font-medium text-chalk-100 transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-marigold-400 hover:bg-night-600">
-            {file ? 'Trocar foto' : 'Escolher foto'}
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              onChange={onPick}
-              aria-describedby={photoHintId}
-              className="sr-only"
-            />
-          </label>
-          <p
-            id={photoHintId}
-            aria-live="polite"
-            className={`mt-2 text-sm ${errors.photo ? 'text-coral-400' : 'text-chalk-500'}`}
-          >
-            {errors.photo ?? 'PNG, JPEG ou WebP, até 2 MB.'}
-          </p>
-        </div>
+        <ImagePicker
+          label={file ? 'Trocar foto' : 'Escolher foto'}
+          hint="PNG, JPEG ou WebP, até 2 MB."
+          maxBytes={AVATAR_MAX_BYTES}
+          onPick={onPickAvatar}
+        />
       </div>
       <Field
         label="Nome de exibição"
