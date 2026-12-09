@@ -96,7 +96,8 @@ function MiniProfile({ serverId, member, trigger, anchor, onClose }: ProfileProp
     /** Devolve o foco ao gatilho se ele estava no perfil (ou se perdeu no body). */
     function restoreFocus() {
       const active = document.activeElement;
-      if (!active || active === document.body || el?.contains(active)) source?.focus();
+      if (!active || active === document.body || el?.contains(active))
+        source?.focus({ preventScroll: true });
     }
     function onToggle(e: Event) {
       if ((e as ToggleEvent).newState !== 'closed') return;
@@ -109,7 +110,7 @@ function MiniProfile({ serverId, member, trigger, anchor, onClose }: ProfileProp
     el.focus();
     return () => {
       el.removeEventListener('toggle', onToggle);
-      if (el.contains(document.activeElement)) source.focus();
+      if (el.contains(document.activeElement)) source.focus({ preventScroll: true });
       if (el.matches(':popover-open')) el.hidePopover();
     };
   }, [trigger, onClose]);
@@ -125,7 +126,7 @@ function MiniProfile({ serverId, member, trigger, anchor, onClose }: ProfileProp
       style={{
         positionAnchor: anchor,
         positionArea: 'right span-bottom',
-        positionTryFallbacks: 'flip-inline, flip-block',
+        positionTryFallbacks: 'flip-inline, flip-block, flip-inline flip-block',
       }}
     >
       <Banner url={user.bannerUrl} />

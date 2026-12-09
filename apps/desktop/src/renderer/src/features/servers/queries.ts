@@ -113,6 +113,9 @@ export function useMembers(serverId: string) {
     queryKey: qk.members(serverId),
     queryFn: () => api.request<MemberView[]>(`/servers/${serverId}/members`),
     select: sortMembers,
+    // o socket mantém a lista em dia e a reconexão invalida tudo; sem isso cada observador novo
+    // (gatilho de perfil, linha de voz) refaz a busca e pode desfazer um cargo recém-dado
+    staleTime: Infinity,
   });
 }
 

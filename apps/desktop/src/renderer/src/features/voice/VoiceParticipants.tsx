@@ -24,6 +24,7 @@ const INDICATOR_EVENTS = [
 export function VoiceParticipants({ channel }: { channel: ChannelView }) {
   const states = useVoiceStates(channel.serverId);
   const members = useMembers(channel.serverId);
+  const colors = useNameColors(channel.serverId);
   const voice = useVoiceSession();
   const { user } = useSession();
   const userIds = voiceUsersOf(states.data, channel.id);
@@ -42,20 +43,26 @@ export function VoiceParticipants({ channel }: { channel: ChannelView }) {
           avatarUrl: null,
           bannerUrl: null,
         };
-        if (!room) return <ParticipantRow key={id} serverId={serverId} user={person} />;
+        if (!room)
+          return (
+            <ParticipantRow key={id} serverId={serverId} user={person} color={colors.get(id)} />
+          );
         if (id === user?.id) {
           return (
             <LocalParticipantRow
               key={id}
               serverId={serverId}
               user={person}
+              color={colors.get(id)}
               room={room}
               muted={voice.controls.micMuted}
               deafened={voice.controls.deafened}
             />
           );
         }
-        return <RemoteParticipantRow key={id} serverId={serverId} user={person} />;
+        return (
+          <RemoteParticipantRow key={id} serverId={serverId} user={person} color={colors.get(id)} />
+        );
       })}
     </ul>
   );
@@ -64,11 +71,14 @@ export function VoiceParticipants({ channel }: { channel: ChannelView }) {
 interface RowBase {
   serverId: string;
   user: PublicUser;
+  /** Cor do cargo; quem não é (mais) membro não tem e fica na cor padrão. */
+  color?: string;
 }
 
 function LocalParticipantRow({
   serverId,
   user,
+  color,
   room,
   muted,
   deafened,
@@ -82,6 +92,7 @@ function LocalParticipantRow({
     <ParticipantRow
       serverId={serverId}
       user={user}
+      color={color}
       speaking={speaking}
       muted={muted}
       deafened={deafened}
@@ -89,20 +100,28 @@ function LocalParticipantRow({
   );
 }
 
-function RemoteParticipantRow({ serverId, user }: RowBase) {
+function RemoteParticipantRow({ serverId, user, color }: RowBase) {
   const participant = useRemoteParticipant(user.id, { updateOnlyOn: INDICATOR_EVENTS });
   // na lista da API, mas ainda não na sala (ou já saiu dela)
-  if (!participant) return <ParticipantRow serverId={serverId} user={user} />;
-  return <RemoteIndicators serverId={serverId} user={user} participant={participant} />;
+  if (!participant) return <ParticipantRow serverId={serverId} user={user} color={color} />;
+  return (
+    <RemoteIndicators serverId={serverId} user={user} color={color} participant={participant} />
+  );
 }
 
-function RemoteIndicators({ serverId, user, participant }: RowBase & { participant: Participant }) {
+function RemoteIndicators({
+  serverId,
+  user,
+  color,
+  participant,
+}: RowBase & { participant: Participant }) {
   const speaking = useIsSpeaking(participant);
   const mic = participant.getTrackPublication(Track.Source.Microphone);
   return (
     <ParticipantRow
       serverId={serverId}
       user={user}
+      color={color}
       speaking={speaking}
       muted={!mic || mic.isMuted}
       deafened={participant.attributes[DEAFENED_ATTRIBUTE] === '1'}
@@ -113,6 +132,7 @@ function RemoteIndicators({ serverId, user, participant }: RowBase & { participa
 function ParticipantRow({
   serverId,
   user,
+  color,
   speaking = false,
   muted = false,
   deafened = false,
@@ -121,8 +141,6 @@ function ParticipantRow({
   muted?: boolean;
   deafened?: boolean;
 }) {
-  // quem não é (mais) membro não está no mapa e fica na cor padrão
-  const color = useNameColors(serverId).get(user.id);
   return (
     <li className="flex items-center gap-2 rounded-md px-2 py-1 text-sm text-chalk-300 hover:bg-night-800">
       <ProfileTrigger

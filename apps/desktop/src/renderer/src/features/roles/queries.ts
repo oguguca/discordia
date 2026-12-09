@@ -40,6 +40,8 @@ export function useRoles(serverId: string) {
   return useQuery({
     queryKey: qk.roles(serverId),
     queryFn: () => api.request<RoleView[]>(`/servers/${serverId}/roles`),
+    // mantido pelo socket (roles:updated); a reconexão invalida tudo
+    staleTime: Infinity,
   });
 }
 
