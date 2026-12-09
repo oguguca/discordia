@@ -39,3 +39,20 @@ export function upsertChannel(detail: ServerDetail, ch: ChannelView): ServerDeta
 export function removeChannel(detail: ServerDetail, channelId: string): ServerDetail {
   return { ...detail, channels: detail.channels.filter((c) => c.id !== channelId) };
 }
+
+export function setMemberRoles(
+  list: MemberView[],
+  userId: string,
+  roleIds: string[],
+): MemberView[] {
+  return list.map((m) => (m.user.id === userId ? { ...m, roleIds } : m));
+}
+
+/** Tira dos membros os cargos que não existem mais. Só recria quem mudou. */
+export function pruneRoleIds(list: MemberView[], existing: ReadonlySet<string>): MemberView[] {
+  return list.map((m) =>
+    m.roleIds.every((id) => existing.has(id))
+      ? m
+      : { ...m, roleIds: m.roleIds.filter((id) => existing.has(id)) },
+  );
+}

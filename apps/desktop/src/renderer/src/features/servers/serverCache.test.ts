@@ -1,7 +1,9 @@
 import type { ChannelView, MemberView, ServerDetail } from '@discordia/shared';
 import { describe, expect, it } from 'vitest';
 import {
+  pruneRoleIds,
   removeChannel,
+  setMemberRoles,
   setPresence,
   sortMembers,
   upsertChannel,
@@ -73,5 +75,25 @@ describe('serverCache', () => {
     expect(added.channels.map((c) => c.id)).toEqual(['geral', 'memes', 'voz']);
     const renamed = upsertChannel(added, { ...channel('memes', 'TEXT', 1), name: 'zoeira' });
     expect(renamed.channels.map((c) => c.name)).toEqual(['geral', 'zoeira', 'voz']);
+  });
+});
+
+describe('role ids', () => {
+  const withRoles = (id: string, roleIds: string[]): MemberView => ({
+    ...member(id, id, false),
+    roleIds,
+  });
+  const list = [withRoles('a', ['r1', 'r2']), withRoles('b', ['r2'])];
+
+  it('sets the roles of only the target member', () => {
+    const next = setMemberRoles(list, 'a', ['r3']);
+    expect(next[0]?.roleIds).toEqual(['r3']);
+    expect(next[1]).toBe(list[1]);
+  });
+
+  it('prunes deleted role ids', () => {
+    const next = pruneRoleIds(list, new Set(['r2']));
+    expect(next[0]?.roleIds).toEqual(['r2']);
+    expect(next[1]).toBe(list[1]);
   });
 });

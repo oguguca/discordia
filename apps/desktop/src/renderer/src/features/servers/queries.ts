@@ -56,6 +56,7 @@ export function forgetServer(client: QueryClient, serverId: string): void {
   );
   client.removeQueries({ queryKey: qk.server(serverId) });
   client.removeQueries({ queryKey: qk.members(serverId) });
+  client.removeQueries({ queryKey: qk.roles(serverId) });
   for (const channel of detail?.channels ?? []) {
     client.removeQueries({ queryKey: qk.messages(channel.id) });
   }

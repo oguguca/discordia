@@ -4,6 +4,7 @@ import { qk } from '../../lib/queryClient';
 import { useSocketEvent } from '../../lib/socket';
 import { sessionStore } from '../auth/sessionStore';
 import { applyDeletedMessage, applyEditedMessage, applyNewMessage } from '../messages/queries';
+import { applyMemberRoles, applyRoles } from '../roles/queries';
 import { typingTracker } from '../messages/typing';
 import {
   applyChannel,
@@ -31,6 +32,11 @@ export function useRealtimeSync(): void {
       list ? upsertMember(list, member) : list,
     );
   });
+
+  useSocketEvent('roles:updated', ({ serverId, roles }) => applyRoles(client, serverId, roles));
+  useSocketEvent('member:roles', ({ serverId, userId, roleIds }) =>
+    applyMemberRoles(client, serverId, { userId, roleIds }),
+  );
 
   useSocketEvent('user:updated', ({ user }) => {
     applyUser(client, user);
