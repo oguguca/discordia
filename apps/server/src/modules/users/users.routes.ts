@@ -1,14 +1,9 @@
-import { updateProfileInput } from '@discordia/shared';
-import express, { Router } from 'express';
+import { AVATAR_MAX_BYTES, updateProfileInput } from '@discordia/shared';
+import { Router } from 'express';
+import { readImage } from '../../http/readImage';
 import { currentUserId } from '../../http/requireAuth';
 import { parse } from '../../http/validate';
 import type { UsersService } from './users.service';
-
-/** O tipo real é conferido pelos bytes; o Content-Type só decide se o corpo é lido. */
-const readAvatar = express.raw({
-  type: ['image/png', 'image/jpeg', 'image/webp'],
-  limit: '2mb',
-});
 
 /** Montado em `/users`, atrás de requireAuth. */
 export function usersRoutes(users: UsersService): Router {
@@ -19,7 +14,7 @@ export function usersRoutes(users: UsersService): Router {
     res.json(await users.updateProfile(currentUserId(req), input));
   });
 
-  router.put('/me/avatar', readAvatar, async (req, res) => {
+  router.put('/me/avatar', readImage(AVATAR_MAX_BYTES), async (req, res) => {
     const body: unknown = req.body;
     const bytes = Buffer.isBuffer(body) ? body : undefined;
     res.json(await users.setAvatar(currentUserId(req), bytes));
