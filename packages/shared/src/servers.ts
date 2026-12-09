@@ -19,6 +19,7 @@ export const serverSummary = z.object({
   id: z.string(),
   name: z.string(),
   ownerId: z.string(),
+  iconUrl: z.string().nullable(),
 });
 
 export const serverDetail = serverSummary.extend({ channels: z.array(channelView) });
@@ -30,6 +31,7 @@ export const memberView = z.object({
   role: memberRole,
   joinedAt: z.string(),
   online: z.boolean(),
+  roleIds: z.array(z.string()),
 });
 
 export const createInviteInput = z.object({

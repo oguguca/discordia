@@ -33,6 +33,7 @@ export const authUser = z.object({
   email: z.string(),
   displayName: z.string(),
   avatarUrl: z.string().nullable(),
+  bannerUrl: z.string().nullable(),
 });
 
 export const authResponse = z.object({
