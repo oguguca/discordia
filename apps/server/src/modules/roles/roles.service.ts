@@ -1,6 +1,7 @@
 import { ROLE_LIMIT } from '@discordia/shared';
 import type {
   CreateRoleInput,
+  MemberRoles,
   ReorderRolesInput,
   RoleView,
   UpdateRoleInput,
@@ -72,6 +73,28 @@ export function createRolesService(prisma: PrismaClient, realtime: Realtime, sch
     return roles;
   }
 
+  /** Dono → membro alvo → cargo, nessa ordem (muda qual 404 aparece). */
+  async function requireTarget(ownerId: string, serverId: string, userId: string, roleId: string) {
+    await requireOwner(prisma, serverId, ownerId);
+    const member = await prisma.member.findUnique({
+      where: { serverId_userId: { serverId, userId } },
+      select: { userId: true },
+    });
+    if (!member) throw new HttpError(404, 'NOT_FOUND', 'Membro não encontrado');
+    await requireRole(prisma, serverId, roleId);
+  }
+
+  async function emitMemberRoles(serverId: string, userId: string): Promise<MemberRoles> {
+    const rows = await prisma.roleAssignment.findMany({
+      where: { serverId, userId },
+      select: { roleId: true },
+      orderBy: [{ role: { position: 'desc' } }, { role: { createdAt: 'asc' } }],
+    });
+    const result: MemberRoles = { userId, roleIds: rows.map((r) => r.roleId) };
+    realtime.emitToServer(serverId, 'member:roles', { serverId, ...result });
+    return result;
+  }
+
   return {
     async list(userId: string, serverId: string): Promise<RoleView[]> {
       await requireMember(prisma, serverId, userId);
@@ -128,6 +151,31 @@ export function createRolesService(prisma: PrismaClient, realtime: Realtime, sch
       await requireRole(prisma, serverId, roleId);
       await prisma.role.delete({ where: { id: roleId } });
       await emitList(serverId);
+    },
+
+    async assign(
+      ownerId: string,
+      serverId: string,
+      userId: string,
+      roleId: string,
+    ): Promise<MemberRoles> {
+      await requireTarget(ownerId, serverId, userId, roleId);
+      await prisma.roleAssignment.createMany({
+        data: [{ serverId, userId, roleId }],
+        skipDuplicates: true,
+      });
+      return emitMemberRoles(serverId, userId);
+    },
+
+    async unassign(
+      ownerId: string,
+      serverId: string,
+      userId: string,
+      roleId: string,
+    ): Promise<MemberRoles> {
+      await requireTarget(ownerId, serverId, userId, roleId);
+      await prisma.roleAssignment.deleteMany({ where: { serverId, userId, roleId } });
+      return emitMemberRoles(serverId, userId);
     },
 
     async reorder(userId: string, serverId: string, input: ReorderRolesInput): Promise<RoleView[]> {

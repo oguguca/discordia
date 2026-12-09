@@ -33,5 +33,17 @@ export function rolesRoutes(roles: RolesService): Router {
     res.status(204).end();
   });
 
+  const assignmentPath = '/servers/:serverId/members/:userId/roles/:roleId';
+
+  router.put(assignmentPath, async (req, res) => {
+    const { serverId, userId, roleId } = req.params;
+    res.json(await roles.assign(currentUserId(req), serverId, userId, roleId));
+  });
+
+  router.delete(assignmentPath, async (req, res) => {
+    const { serverId, userId, roleId } = req.params;
+    res.json(await roles.unassign(currentUserId(req), serverId, userId, roleId));
+  });
+
   return router;
 }

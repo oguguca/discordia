@@ -290,4 +290,112 @@ describe('roles', () => {
     expect((await request(app).delete(url).set(bearer(caio.token))).status).toBe(404);
     expect((await reorder(caio.token, server.id, [role.id])).status).toBe(404);
   });
+
+  describe('assignments', () => {
+    const roleUrl = (serverId: string, userId: string, roleId: string) =>
+      `/servers/${serverId}/members/${userId}/roles/${roleId}`;
+    const give = (token: string, serverId: string, userId: string, roleId: string) =>
+      request(app)
+        .put(roleUrl(serverId, userId, roleId))
+        .set(bearer(token));
+    const take = (token: string, serverId: string, userId: string, roleId: string) =>
+      request(app)
+        .delete(roleUrl(serverId, userId, roleId))
+        .set(bearer(token));
+
+    it('owner gives several roles; ids come highest first', async () => {
+      const ana = await signUp(app, 'Ana');
+      const bia = await signUp(app, 'Bia');
+      const server = await createServerAs(app, ana.token);
+      await addMember(prisma, server.id, bia.user.id);
+      const a = (await createRole(ana.token, server.id, { name: 'A' })).body;
+      const b = (await createRole(ana.token, server.id, { name: 'B' })).body;
+      resetFakeRealtime(realtime);
+
+      expect((await give(ana.token, server.id, bia.user.id, a.id)).status).toBe(200);
+      const res = await give(ana.token, server.id, bia.user.id, b.id);
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ userId: bia.user.id, roleIds: [b.id, a.id] });
+
+      const members = await request(app)
+        .get(`/servers/${server.id}/members`)
+        .set(bearer(ana.token));
+      const biaView = members.body.find((m: { user: { id: string } }) => m.user.id === bia.user.id);
+      expect(biaView.roleIds).toEqual([b.id, a.id]);
+      expect(realtime.emitted.at(-1)).toEqual({
+        serverId: server.id,
+        event: 'member:roles',
+        payload: { serverId: server.id, userId: bia.user.id, roleIds: [b.id, a.id] },
+      });
+    });
+
+    it('owner can give roles to themself', async () => {
+      const ana = await signUp(app, 'Ana');
+      const server = await createServerAs(app, ana.token);
+      const a = (await createRole(ana.token, server.id, { name: 'A' })).body;
+      const res = await give(ana.token, server.id, ana.user.id, a.id);
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ userId: ana.user.id, roleIds: [a.id] });
+    });
+
+    it('giving twice or removing twice is harmless', async () => {
+      const ana = await signUp(app, 'Ana');
+      const bia = await signUp(app, 'Bia');
+      const server = await createServerAs(app, ana.token);
+      await addMember(prisma, server.id, bia.user.id);
+      const a = (await createRole(ana.token, server.id, { name: 'A' })).body;
+
+      await give(ana.token, server.id, bia.user.id, a.id);
+      const again = await give(ana.token, server.id, bia.user.id, a.id);
+      expect(again.status).toBe(200);
+      expect(again.body.roleIds).toEqual([a.id]);
+
+      expect((await take(ana.token, server.id, bia.user.id, a.id)).body.roleIds).toEqual([]);
+      const twice = await take(ana.token, server.id, bia.user.id, a.id);
+      expect(twice.status).toBe(200);
+      expect(twice.body).toEqual({ userId: bia.user.id, roleIds: [] });
+    });
+
+    it('member cannot give roles; outsiders and foreign roles get 404', async () => {
+      const ana = await signUp(app, 'Ana');
+      const bia = await signUp(app, 'Bia');
+      const caio = await signUp(app, 'Caio');
+      const server = await createServerAs(app, ana.token);
+      const other = await createServerAs(app, ana.token, 'Outro');
+      await addMember(prisma, server.id, bia.user.id);
+      const a = (await createRole(ana.token, server.id, { name: 'A' })).body;
+      const foreign = (await createRole(ana.token, other.id, { name: 'F' })).body;
+
+      expect((await give(bia.token, server.id, bia.user.id, a.id)).status).toBe(403);
+      expect((await take(bia.token, server.id, bia.user.id, a.id)).status).toBe(403);
+
+      const noMember = await give(ana.token, server.id, caio.user.id, a.id);
+      expect(noMember.status).toBe(404);
+      expect(noMember.body.error.message).toBe('Membro não encontrado');
+
+      const noRole = await give(ana.token, server.id, bia.user.id, foreign.id);
+      expect(noRole.status).toBe(404);
+      expect(noRole.body.error.message).toBe('Cargo não encontrado');
+      expect((await take(ana.token, server.id, bia.user.id, foreign.id)).status).toBe(404);
+    });
+
+    it('a member who leaves loses their roles', async () => {
+      const ana = await signUp(app, 'Ana');
+      const bia = await signUp(app, 'Bia');
+      const server = await createServerAs(app, ana.token);
+      await addMember(prisma, server.id, bia.user.id);
+      const a = (await createRole(ana.token, server.id, { name: 'A' })).body;
+      await give(ana.token, server.id, bia.user.id, a.id);
+
+      await prisma.member.delete({
+        where: { serverId_userId: { serverId: server.id, userId: bia.user.id } },
+      });
+      await addMember(prisma, server.id, bia.user.id);
+      const members = await request(app)
+        .get(`/servers/${server.id}/members`)
+        .set(bearer(ana.token));
+      const biaView = members.body.find((m: { user: { id: string } }) => m.user.id === bia.user.id);
+      expect(biaView.roleIds).toEqual([]);
+    });
+  });
 });
