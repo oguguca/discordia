@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from 'dotenv';
 
@@ -6,8 +8,22 @@ export const SERVER_DIR = fileURLToPath(new URL('..', import.meta.url));
 
 config({ path: fileURLToPath(new URL('../.env', import.meta.url)), quiet: true });
 
-/** Os testes rodam no schema `test` do branch dev, pela conexão direta. */
-export const TEST_SCHEMA = 'test';
+/**
+ * Os testes rodam num schema `test_<hash>` do branch dev, pela conexão direta.
+ *
+ * O hash vem da pasta do servidor, então cada worktree tem o próprio schema e uma
+ * suíte não reseta o banco de outra que esteja rodando ao mesmo tempo.
+ */
+export const TEST_SCHEMA = testSchemaFor(SERVER_DIR);
+
+/** Só schemas com este formato podem ser resetados pelo setup dos testes. */
+export const TEST_SCHEMA_PATTERN = /^test_[0-9a-f]{8}$/;
+
+export function testSchemaFor(serverDir: string): string {
+  // Caixa baixa: no Windows a mesma pasta pode chegar com letras em caixas diferentes.
+  const key = resolve(serverDir).toLowerCase();
+  return `test_${createHash('sha256').update(key).digest('hex').slice(0, 8)}`;
+}
 
 export function testDatabaseUrl(): string {
   const direct = process.env.DIRECT_URL;
