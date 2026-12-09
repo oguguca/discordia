@@ -5,7 +5,7 @@ import type {
   RoleView,
   UpdateRoleInput,
 } from '@discordia/shared';
-import type { Prisma, Role } from '../../generated/prisma/client';
+import { Prisma, type Role } from '../../generated/prisma/client';
 import { HttpError } from '../../http/errors';
 import type { PrismaClient } from '../../lib/prisma';
 import type { Realtime } from '../../realtime';
@@ -38,7 +38,29 @@ export async function requireRole(
   return role;
 }
 
-export function createRolesService(prisma: PrismaClient, realtime: Realtime) {
+/**
+ * Nome qualificado de uma tabela para SQL cru. O adapter só aplica `DATABASE_SCHEMA` às consultas
+ * geradas pelo Prisma; no SQL cru o search_path continua o padrão.
+ */
+function table(schema: string | undefined, name: string): Prisma.Sql {
+  if (schema === undefined) return Prisma.raw(`"${name}"`);
+  if (!/^[A-Za-z0-9_]+$/.test(schema)) throw new Error('DATABASE_SCHEMA inválido');
+  return Prisma.raw(`"${schema}"."${name}"`);
+}
+
+export function createRolesService(prisma: PrismaClient, realtime: Realtime, schema?: string) {
+  const serverTable = table(schema, 'Server');
+  const roleTable = table(schema, 'Role');
+
+  /**
+   * Trava a linha do servidor até o fim da transação. No READ COMMITTED padrão do Postgres, sem
+   * isso dois criar/reordenar simultâneos leriam o mesmo estado e ultrapassariam o limite ou
+   * perderiam um cargo novo.
+   */
+  async function lockServer(tx: Pick<PrismaClient, '$queryRaw'>, serverId: string) {
+    await tx.$queryRaw`SELECT "id" FROM ${serverTable} WHERE "id" = ${serverId} FOR UPDATE`;
+  }
+
   async function listViews(db: Pick<PrismaClient, 'role'>, serverId: string): Promise<RoleView[]> {
     const roles = await db.role.findMany({ where: { serverId }, orderBy: ROLE_ORDER });
     return roles.map(toRoleView);
@@ -59,6 +81,7 @@ export function createRolesService(prisma: PrismaClient, realtime: Realtime) {
     async create(userId: string, serverId: string, input: CreateRoleInput): Promise<RoleView> {
       await requireOwner(prisma, serverId, userId);
       const role = await prisma.$transaction(async (tx) => {
+        await lockServer(tx, serverId);
         const { _max, _count } = await tx.role.aggregate({
           where: { serverId },
           _max: { position: true },
@@ -111,17 +134,19 @@ export function createRolesService(prisma: PrismaClient, realtime: Realtime) {
       await requireOwner(prisma, serverId, userId);
       const { roleIds } = input;
       await prisma.$transaction(async (tx) => {
+        await lockServer(tx, serverId);
         const current = await tx.role.findMany({ where: { serverId }, select: { id: true } });
         const known = new Set(current.map((r) => r.id));
         if (current.length !== roleIds.length || !roleIds.every((id) => known.has(id))) {
           throw new HttpError(409, 'CONFLICT', 'Os cargos mudaram. Tente de novo.');
         }
-        for (const [index, id] of roleIds.entries()) {
-          await tx.role.update({
-            where: { id },
-            data: { position: roleIds.length - 1 - index },
-          });
-        }
+        // Um único UPDATE (ids e posições parametrizados): 50 updates em série estouram o
+        // timeout da transação em banco remoto.
+        const positions = roleIds.map((_, index) => roleIds.length - 1 - index);
+        await tx.$executeRaw`
+          UPDATE ${roleTable} AS r SET "position" = v."position"
+          FROM unnest(${roleIds}::text[], ${positions}::int[]) AS v("id", "position")
+          WHERE r."id" = v."id" AND r."serverId" = ${serverId}`;
       });
       return emitList(serverId);
     },

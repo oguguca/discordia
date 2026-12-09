@@ -238,4 +238,56 @@ describe('roles', () => {
     expect(del.status).toBe(204);
     expect(await prisma.role.count({ where: { serverId: server.id } })).toBe(0);
   });
+
+  it('reorders 50 roles in one go', async () => {
+    const ana = await signUp(app, 'Ana');
+    const server = await createServerAs(app, ana.token);
+    await prisma.role.createMany({
+      data: Array.from({ length: 50 }, (_, i) => ({
+        serverId: server.id,
+        name: `R${i}`,
+        position: i,
+      })),
+    });
+    const ids = (await listRoles(ana.token, server.id)).body.map((r: { id: string }) => r.id);
+    const reversed = [...ids].reverse();
+    const res = await reorder(ana.token, server.id, reversed);
+    expect(res.status).toBe(200);
+    expect(res.body.map((r: { id: string }) => r.id)).toEqual(reversed);
+    expect(res.body.map((r: { position: number }) => r.position)).toEqual(
+      Array.from({ length: 50 }, (_, i) => 49 - i),
+    );
+    expect((await listRoles(ana.token, server.id)).body).toEqual(res.body);
+  });
+
+  it('concurrent creates never exceed 50 roles', async () => {
+    const ana = await signUp(app, 'Ana');
+    const server = await createServerAs(app, ana.token);
+    await prisma.role.createMany({
+      data: Array.from({ length: 49 }, (_, i) => ({
+        serverId: server.id,
+        name: `R${i}`,
+        position: i,
+      })),
+    });
+    const results = await Promise.all(
+      [1, 2, 3, 4].map((n) => createRole(ana.token, server.id, { name: `N${n}` })),
+    );
+    expect(results.filter((r) => r.status === 201)).toHaveLength(1);
+    expect(results.filter((r) => r.status === 400)).toHaveLength(3);
+    expect(await prisma.role.count({ where: { serverId: server.id } })).toBe(50);
+  });
+
+  it('non-members get 404 on update, delete and reorder', async () => {
+    const ana = await signUp(app, 'Ana');
+    const caio = await signUp(app, 'Caio');
+    const server = await createServerAs(app, ana.token);
+    const role = (await createRole(ana.token, server.id, { name: 'A' })).body;
+    const url = `/servers/${server.id}/roles/${role.id}`;
+    expect((await request(app).patch(url).set(bearer(caio.token)).send({ name: 'X' })).status).toBe(
+      404,
+    );
+    expect((await request(app).delete(url).set(bearer(caio.token))).status).toBe(404);
+    expect((await reorder(caio.token, server.id, [role.id])).status).toBe(404);
+  });
 });

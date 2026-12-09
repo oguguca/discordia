@@ -69,7 +69,7 @@ export function createApp({ prisma, env, realtime, voice }: AppDeps): Express {
   // `/messages/...`).
   app.use(channelsRoutes(createChannelsService(prisma, realtime, voice)));
   app.use(messagesRoutes(createMessagesService(prisma, realtime)));
-  app.use(rolesRoutes(createRolesService(prisma, realtime)));
+  app.use(rolesRoutes(createRolesService(prisma, realtime, env.DATABASE_SCHEMA)));
 
   app.use(() => {
     throw new HttpError(404, 'NOT_FOUND', 'Rota não encontrada');
