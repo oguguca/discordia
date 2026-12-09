@@ -4,19 +4,7 @@ import { useState } from 'react';
 import { NavLink } from 'react-router';
 import { CreateServerDialog } from './CreateServerDialog';
 import { JoinServerDialog } from './JoinServerDialog';
-
-/** Até duas iniciais: "Turma do sábado" → "TS". */
-function initials(name: string): string {
-  const words = name
-    .trim()
-    .split(/\s+/)
-    .filter((w) => !/^(d[aeo]s?|e)$/i.test(w));
-  return (words.length > 0 ? words : [name])
-    .slice(0, 2)
-    .map((w) => [...w][0] ?? '')
-    .join('')
-    .toLocaleUpperCase('pt-BR');
-}
+import { ServerIcon } from './ServerIcon';
 
 const tile =
   'grid size-12 place-items-center text-[15px] font-semibold transition-[border-radius,background-color,color] duration-150 motion-reduce:transition-none';
@@ -39,14 +27,14 @@ export function ServerRail({ servers }: { servers: ServerSummary[] }) {
                 aria-label={s.name}
                 title={s.name}
                 className={({ isActive }) =>
-                  `peer ${tile} ${
+                  `peer overflow-hidden ${tile} ${
                     isActive
                       ? 'rounded-2xl bg-night-600 text-chalk-100'
                       : 'rounded-full bg-night-800 text-chalk-300 hover:rounded-2xl hover:bg-night-700 hover:text-chalk-100'
                   }`
                 }
               >
-                {initials(s.name)}
+                <ServerIcon server={s} size={48} />
               </NavLink>
               {/* marca do selecionado: uma barra ao lado, além do formato e da cor do botão */}
               <span
