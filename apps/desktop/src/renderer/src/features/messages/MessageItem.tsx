@@ -4,10 +4,12 @@ import { type KeyboardEvent, useRef, useState } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { IconButton } from '../../components/IconButton';
 import { errorMessage } from '../../lib/apiClient';
+import { ProfileTrigger } from '../profile/MiniProfile';
 import { formatClock, formatMessageTime } from './messageFormat';
 import { useEditMessage } from './queries';
 
 interface Props {
+  serverId: string;
   message: MessageView;
   /** `undefined`: quem escreveu não está mais no servidor. */
   author: PublicUser | undefined;
@@ -25,6 +27,7 @@ interface Props {
 const REMOVED_NAME = 'Usuário removido';
 
 export function MessageItem({
+  serverId,
   message,
   author,
   nameColor,
@@ -48,11 +51,14 @@ export function MessageItem({
       className={`group relative flex gap-4 px-4 py-0.5 hover:bg-night-850/70 focus-within:bg-night-850/70 ${groupStart ? 'mt-4' : ''} ${editing ? 'bg-night-850/70' : ''}`}
     >
       {groupStart ? (
-        <div className="mt-0.5 shrink-0">
-          <Avatar
-            user={author ?? { id: message.authorId, displayName: REMOVED_NAME, avatarUrl: null }}
-            size={40}
-          />
+        // com autor, a foto fica dentro do botão do nome (um só gatilho) e é posicionada aqui
+        <div className="mt-0.5 w-10 shrink-0">
+          {!author && (
+            <Avatar
+              user={{ id: message.authorId, displayName: REMOVED_NAME, avatarUrl: null }}
+              size={40}
+            />
+          )}
         </div>
       ) : (
         <time
@@ -66,12 +72,26 @@ export function MessageItem({
       <div className="min-w-0 flex-1">
         {groupStart ? (
           <p className="flex items-baseline gap-2">
-            <span
-              className={`font-semibold ${author ? 'text-chalk-100' : 'text-chalk-500'}`}
-              style={author && nameColor ? { color: nameColor } : undefined}
-            >
-              {name}
-            </span>
+            {author ? (
+              <ProfileTrigger
+                serverId={serverId}
+                userId={author.id}
+                className="group/author min-w-0 rounded-sm font-semibold text-chalk-100"
+              >
+                {/* relativo ao <li>: o mesmo lugar da coluna da foto */}
+                <span className="absolute top-1 left-4">
+                  <Avatar user={author} size={40} />
+                </span>
+                <span
+                  className="group-hover/author:underline"
+                  style={nameColor ? { color: nameColor } : undefined}
+                >
+                  {name}
+                </span>
+              </ProfileTrigger>
+            ) : (
+              <span className="font-semibold text-chalk-500">{name}</span>
+            )}
             <time dateTime={message.createdAt} className="text-xs text-chalk-500">
               {formatMessageTime(message.createdAt)}
             </time>

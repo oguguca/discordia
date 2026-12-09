@@ -4,6 +4,7 @@ import { type Participant, ParticipantEvent, type Room, Track } from 'livekit-cl
 import { HeadphoneOff, MicOff } from 'lucide-react';
 import { Avatar } from '../../components/Avatar';
 import { useSession } from '../auth/sessionStore';
+import { ProfileTrigger } from '../profile/MiniProfile';
 import { useNameColors } from '../roles/useNameColors';
 import { useMembers } from '../servers/queries';
 import { useVoiceStates } from './queries';
@@ -123,13 +124,19 @@ function ParticipantRow({
   // quem não é (mais) membro não está no mapa e fica na cor padrão
   const color = useNameColors(serverId).get(user.id);
   return (
-    <li className="flex items-center gap-2 rounded-md px-2 py-1 text-sm text-chalk-300">
-      <span className={`inline-flex rounded-full ${speaking ? 'speaking-ring' : ''}`}>
-        <Avatar user={user} size={20} />
-      </span>
-      <span className="min-w-0 flex-1 truncate" style={color ? { color } : undefined}>
-        {user.displayName}
-      </span>
+    <li className="flex items-center gap-2 rounded-md px-2 py-1 text-sm text-chalk-300 hover:bg-night-800">
+      <ProfileTrigger
+        serverId={serverId}
+        userId={user.id}
+        className="flex min-w-0 flex-1 items-center gap-2 rounded-sm"
+      >
+        <span className={`inline-flex rounded-full ${speaking ? 'speaking-ring' : ''}`}>
+          <Avatar user={user} size={20} />
+        </span>
+        <span className="min-w-0 flex-1 truncate" style={color ? { color } : undefined}>
+          {user.displayName}
+        </span>
+      </ProfileTrigger>
       {muted && (
         <span title="Microfone desligado" className="shrink-0 text-chalk-500">
           <MicOff size={14} aria-hidden />

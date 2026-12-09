@@ -82,6 +82,7 @@ export function MessageList({ channel, authors, nameColors, currentUserId }: Pro
             {ordered.map((m, i) => (
               <MessageItem
                 key={m.id}
+                serverId={channel.serverId}
                 message={m}
                 author={authors.get(m.authorId)}
                 nameColor={nameColors.get(m.authorId)}

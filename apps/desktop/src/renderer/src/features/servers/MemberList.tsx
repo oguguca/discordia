@@ -2,6 +2,7 @@ import type { MemberView } from '@discordia/shared';
 import { Crown } from 'lucide-react';
 import { useId } from 'react';
 import { Avatar } from '../../components/Avatar';
+import { ProfileTrigger } from '../profile/MiniProfile';
 import { useNameColors } from '../roles/useNameColors';
 import { useMembers } from './queries';
 
@@ -23,8 +24,18 @@ export function MemberList({ serverId }: { serverId: string }) {
       )}
       {members.data && (
         <>
-          <MemberGroup title={`Online — ${online.length}`} members={online} colors={colors} />
-          <MemberGroup title={`Offline — ${offline.length}`} members={offline} colors={colors} />
+          <MemberGroup
+            serverId={serverId}
+            title={`Online — ${online.length}`}
+            members={online}
+            colors={colors}
+          />
+          <MemberGroup
+            serverId={serverId}
+            title={`Offline — ${offline.length}`}
+            members={offline}
+            colors={colors}
+          />
         </>
       )}
     </aside>
@@ -32,13 +43,14 @@ export function MemberList({ serverId }: { serverId: string }) {
 }
 
 interface GroupProps {
+  serverId: string;
   title: string;
   members: MemberView[];
   /** userId para a cor do cargo mais alto. */
   colors: Map<string, string>;
 }
 
-function MemberGroup({ title, members, colors }: GroupProps) {
+function MemberGroup({ serverId, title, members, colors }: GroupProps) {
   const id = useId();
   if (members.length === 0) return null;
   return (
@@ -48,15 +60,25 @@ function MemberGroup({ title, members, colors }: GroupProps) {
       </h2>
       <ul className="mt-1.5">
         {members.map((m) => (
-          <li key={m.user.id} className="flex items-center gap-3 rounded-md px-2 py-1.5">
-            <Avatar user={m.user} size={32} online={m.online} />
-            <MemberName name={m.user.displayName} online={m.online} color={colors.get(m.user.id)} />
-            {m.role === 'OWNER' && (
-              <span title="Dono do servidor" className="shrink-0 text-chalk-300">
-                <Crown size={14} aria-hidden />
-                <span className="sr-only">(dono)</span>
-              </span>
-            )}
+          <li key={m.user.id}>
+            <ProfileTrigger
+              serverId={serverId}
+              userId={m.user.id}
+              className="flex w-full items-center gap-3 rounded-md px-2 py-1.5 hover:bg-night-700/60"
+            >
+              <Avatar user={m.user} size={32} online={m.online} />
+              <MemberName
+                name={m.user.displayName}
+                online={m.online}
+                color={colors.get(m.user.id)}
+              />
+              {m.role === 'OWNER' && (
+                <span title="Dono do servidor" className="shrink-0 text-chalk-300">
+                  <Crown size={14} aria-hidden />
+                  <span className="sr-only">(dono)</span>
+                </span>
+              )}
+            </ProfileTrigger>
           </li>
         ))}
       </ul>
