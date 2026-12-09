@@ -185,6 +185,7 @@ export function RolesTab({ serverId }: { serverId: string }) {
             serverId={serverId}
             role={selected}
             memberCount={counts.get(selected.id) ?? 0}
+            members={members.data}
             justCreated={selected.id === createdId}
             onDeleted={() => requestAnimationFrame(() => createRef.current?.focus())}
           />

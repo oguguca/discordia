@@ -1,4 +1,4 @@
-import { type RoleView, updateRoleInput } from '@discordia/shared';
+import { type MemberView, type RoleView, updateRoleInput } from '@discordia/shared';
 import { type FormEvent, useId, useState } from 'react';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -6,6 +6,7 @@ import { Field } from '../../components/Field';
 import { errorMessage } from '../../lib/apiClient';
 import { fieldErrors } from '../auth/fieldErrors';
 import { ColorPicker } from './ColorPicker';
+import { RoleMembers } from './RoleMembers';
 import { useDeleteRole, useUpdateRole } from './queries';
 
 interface Props {
@@ -13,13 +14,21 @@ interface Props {
   role: RoleView;
   /** Quantas pessoas têm o cargo, para o aviso de apagar. */
   memberCount: number;
+  members: MemberView[] | undefined;
   /** Cargo recém-criado: o nome já vem com o foco e selecionado, pronto para trocar. */
   justCreated: boolean;
   onDeleted(): void;
 }
 
-/** Coluna da direita da aba Cargos: nome, cor e apagar o cargo escolhido. */
-export function RoleEditor({ serverId, role, memberCount, justCreated, onDeleted }: Props) {
+/** Coluna da direita da aba Cargos: nome, cor, membros e apagar o cargo escolhido. */
+export function RoleEditor({
+  serverId,
+  role,
+  memberCount,
+  members,
+  justCreated,
+  onDeleted,
+}: Props) {
   const update = useUpdateRole();
   const remove = useDeleteRole();
   const [name, setName] = useState(role.name);
@@ -83,6 +92,8 @@ export function RoleEditor({ serverId, role, memberCount, justCreated, onDeleted
           </Button>
         </div>
       </form>
+
+      <RoleMembers serverId={serverId} role={role} members={members} />
 
       <section aria-labelledby={deleteHeadingId} className="mt-8 border-t border-night-600 pt-6">
         <h3 id={deleteHeadingId} className="font-semibold">
