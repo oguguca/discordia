@@ -57,7 +57,7 @@ export function createUploads(uploadsDir: string) {
       try {
         result = await update(path);
       } catch (e) {
-        await remove(path);
+        await this.discard(path);
         throw e;
       }
       await this.discard(oldPath);

@@ -1,4 +1,4 @@
-import type { ApiErrorBody, ErrorCode } from '@discordia/shared';
+import { type ApiErrorBody, type ErrorCode, IMAGE_CONTENT_TYPES } from '@discordia/shared';
 import type { ErrorRequestHandler } from 'express';
 
 export class HttpError extends Error {
@@ -23,13 +23,18 @@ function isBodyParserError(err: unknown): err is Error & { type: string; limit?:
   return err instanceof Error && 'type' in err && typeof err.type === 'string';
 }
 
-export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   if (err instanceof HttpError) {
     res.status(err.status).json(body(err.code, err.message, err.details));
     return;
   }
-  // Corpo acima do limite do body-parser (imagens enviadas como corpo binário).
+  // Corpo acima do limite do body-parser.
   if (isBodyParserError(err) && err.type === 'entity.too.large') {
+    // JSON grande demais: o limite (100 kb) não cabe numa mensagem em MB.
+    if (!req.is([...IMAGE_CONTENT_TYPES])) {
+      res.status(413).json(body('VALIDATION', 'Requisição grande demais'));
+      return;
+    }
     const mb = typeof err.limit === 'number' ? Math.round(err.limit / MIB) : 2;
     res.status(413).json(body('VALIDATION', `Arquivo grande demais (máximo de ${mb} MB)`));
     return;

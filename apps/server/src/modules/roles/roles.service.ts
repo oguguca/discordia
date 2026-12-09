@@ -88,7 +88,7 @@ export function createRolesService(prisma: PrismaClient, realtime: Realtime, sch
     const rows = await prisma.roleAssignment.findMany({
       where: { serverId, userId },
       select: { roleId: true },
-      orderBy: [{ role: { position: 'desc' } }, { role: { createdAt: 'asc' } }],
+      orderBy: ROLE_ORDER.map((order) => ({ role: order })),
     });
     const result: MemberRoles = { userId, roleIds: rows.map((r) => r.roleId) };
     realtime.emitToServer(serverId, 'member:roles', { serverId, ...result });

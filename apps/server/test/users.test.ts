@@ -148,6 +148,16 @@ describe('avatar', () => {
     expect(user?.avatarPath).toBeNull();
   });
 
+  it('rejects a JSON body over the limit without talking about MB', async () => {
+    const ana = await signUp(app, 'Ana');
+    const res = await request(app)
+      .patch('/users/me')
+      .set(bearer(ana.token))
+      .send({ displayName: 'x'.repeat(200 * 1024) });
+    expect(res.status).toBe(413);
+    expect(res.body.error).toEqual({ code: 'VALIDATION', message: 'Requisição grande demais' });
+  });
+
   it('rejects avatars over 2 MB with 413', async () => {
     const ana = await signUp(app, 'Ana');
     const before = await avatarFiles();
