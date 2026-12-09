@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   pruneRoleIds,
   removeChannel,
+  removeRoleId,
   setMemberRoles,
   setPresence,
   sortMembers,
@@ -93,6 +94,12 @@ describe('role ids', () => {
 
   it('prunes deleted role ids', () => {
     const next = pruneRoleIds(list, new Set(['r2']));
+    expect(next[0]?.roleIds).toEqual(['r2']);
+    expect(next[1]).toBe(list[1]);
+  });
+
+  it('removes only the deleted role id', () => {
+    const next = removeRoleId(list, 'r1');
     expect(next[0]?.roleIds).toEqual(['r2']);
     expect(next[1]).toBe(list[1]);
   });

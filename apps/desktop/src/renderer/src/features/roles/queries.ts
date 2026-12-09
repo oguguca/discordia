@@ -9,7 +9,7 @@ import type {
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { qk } from '../../lib/queryClient';
-import { pruneRoleIds, setMemberRoles } from '../servers/serverCache';
+import { pruneRoleIds, removeRoleId, setMemberRoles } from '../servers/serverCache';
 
 const json = (method: string, body: unknown): RequestInit => ({
   method,
@@ -83,17 +83,12 @@ export function useDeleteRole() {
     mutationFn: ({ serverId, roleId }: { serverId: string; roleId: string }) =>
       api.request<void>(`/servers/${serverId}/roles/${roleId}`, { method: 'DELETE' }),
     onSuccess: (_, { serverId, roleId }) => {
-      const list = client.getQueryData<RoleView[]>(qk.roles(serverId));
-      if (list)
-        applyRoles(
-          client,
-          serverId,
-          list.filter((r) => r.id !== roleId),
-        );
-      else
-        client.setQueryData<MemberView[]>(qk.members(serverId), (members) =>
-          members ? pruneRoleIds(members, new Set()) : members,
-        );
+      client.setQueryData<RoleView[]>(qk.roles(serverId), (list) =>
+        list?.filter((r) => r.id !== roleId),
+      );
+      client.setQueryData<MemberView[]>(qk.members(serverId), (list) =>
+        list ? removeRoleId(list, roleId) : list,
+      );
     },
   });
 }
@@ -109,11 +104,14 @@ export function useReorderRoles() {
       const previous = client.getQueryData<RoleView[]>(qk.roles(serverId));
       if (previous) {
         const byId = new Map(previous.map((r) => [r.id, r]));
+        const listed = new Set(roleIds);
         const reordered = roleIds.flatMap((id, index) => {
           const role = byId.get(id);
           return role ? [{ ...role, position: roleIds.length - 1 - index }] : [];
         });
-        client.setQueryData<RoleView[]>(qk.roles(serverId), reordered);
+        // cargos em cache que não vieram na lista ficam no fim, em vez de sumir
+        const leftovers = previous.filter((r) => !listed.has(r.id));
+        client.setQueryData<RoleView[]>(qk.roles(serverId), [...reordered, ...leftovers]);
       }
       return { previous };
     },

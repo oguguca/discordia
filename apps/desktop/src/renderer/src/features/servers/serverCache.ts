@@ -56,3 +56,10 @@ export function pruneRoleIds(list: MemberView[], existing: ReadonlySet<string>):
       : { ...m, roleIds: m.roleIds.filter((id) => existing.has(id)) },
   );
 }
+
+/** Tira um cargo apagado dos membros. Só recria quem o tinha. */
+export function removeRoleId(list: MemberView[], roleId: string): MemberView[] {
+  return list.map((m) =>
+    m.roleIds.includes(roleId) ? { ...m, roleIds: m.roleIds.filter((id) => id !== roleId) } : m,
+  );
+}
