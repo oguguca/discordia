@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import request from 'supertest';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetFakeRealtime } from './fakeRealtime';
 import {
   addMember,
@@ -281,5 +281,22 @@ describe('server icon', () => {
     const res = await request(app).delete(`/servers/${server.id}`).set(bearer(ana.token));
     expect(res.status).toBe(204);
     expect(existsSync(fileOf(url))).toBe(false);
+  });
+
+  it('still succeeds when the old icon file cannot be deleted', async () => {
+    const ana = await signUp(app, 'Ana');
+    const server = await createServerAs(app, ana.token);
+    // Um diretório não vazio faz o rm falhar.
+    await mkdir(join(env.UPLOADS_DIR, 'icons', 'stuck'), { recursive: true });
+    await writeFile(join(env.UPLOADS_DIR, 'icons', 'stuck', 'x'), 'x');
+    await prisma.server.update({ where: { id: server.id }, data: { iconPath: 'icons/stuck' } });
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const res = await request(app).delete(`/servers/${server.id}/icon`).set(bearer(ana.token));
+    expect(res.status).toBe(200);
+    expect(res.body.iconUrl).toBeNull();
+    expect(realtime.emitted).toHaveLength(1);
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
   });
 });

@@ -155,10 +155,9 @@ export function createServersService(
       realtime.emitToServer(serverId, 'server:deleted', { serverId });
       await Promise.all(voiceChannels.map(({ id }) => voice.closeChannel(id, serverId)));
       realtime.closeServer(serverId);
-      await uploads.remove(server.iconPath);
+      await uploads.discard(server.iconPath);
     },
 
-    /** Salva o arquivo novo, grava no banco e só então apaga o antigo. */
     async setIcon(
       userId: string,
       serverId: string,
@@ -166,15 +165,9 @@ export function createServersService(
     ): Promise<ServerSummary> {
       await requireOwner(prisma, serverId, userId);
       const current = await prisma.server.findUniqueOrThrow({ where: { id: serverId } });
-      const path = await uploads.save('icons', serverId, bytes);
-      let server: Server;
-      try {
-        server = await prisma.server.update({ where: { id: serverId }, data: { iconPath: path } });
-      } catch (e) {
-        await uploads.remove(path);
-        throw e;
-      }
-      await uploads.remove(current.iconPath);
+      const server = await uploads.replace('icons', serverId, bytes, current.iconPath, (path) =>
+        prisma.server.update({ where: { id: serverId }, data: { iconPath: path } }),
+      );
       const summary = toServerSummary(server, env);
       realtime.emitToServer(serverId, 'server:updated', { server: summary });
       return summary;
@@ -187,7 +180,7 @@ export function createServersService(
         where: { id: serverId },
         data: { iconPath: null },
       });
-      await uploads.remove(current.iconPath);
+      await uploads.discard(current.iconPath);
       const summary = toServerSummary(server, env);
       realtime.emitToServer(serverId, 'server:updated', { server: summary });
       return summary;

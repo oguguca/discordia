@@ -10,6 +10,10 @@ export type UploadFolder = 'avatars' | 'icons' | 'banners';
 export function createUploads(uploadsDir: string) {
   const root = resolve(uploadsDir);
 
+  async function remove(path: string | null): Promise<void> {
+    if (path) await rm(join(root, path), { force: true });
+  }
+
   return {
     /** Valida pelos bytes, grava e devolve o caminho relativo. */
     async save(
@@ -29,8 +33,35 @@ export function createUploads(uploadsDir: string) {
       return path;
     },
 
-    async remove(path: string | null): Promise<void> {
-      if (path) await rm(join(root, path), { force: true });
+    remove,
+
+    /** Apaga um arquivo que ficou sem uso depois de o banco mudar: falhar aqui não pode virar erro. */
+    async discard(path: string | null): Promise<void> {
+      try {
+        await remove(path);
+      } catch (e) {
+        console.error(`Não foi possível apagar o arquivo antigo ${path}`, e);
+      }
+    },
+
+    /** Salva o arquivo novo, roda `update` (banco) e só então apaga o antigo. */
+    async replace<T>(
+      folder: UploadFolder,
+      ownerId: string,
+      bytes: Uint8Array | undefined,
+      oldPath: string | null,
+      update: (path: string) => Promise<T>,
+    ): Promise<T> {
+      const path = await this.save(folder, ownerId, bytes);
+      let result: T;
+      try {
+        result = await update(path);
+      } catch (e) {
+        await remove(path);
+        throw e;
+      }
+      await this.discard(oldPath);
+      return result;
     },
   };
 }

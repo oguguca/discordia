@@ -29,7 +29,6 @@ export function createUsersService(prisma: PrismaClient, env: Env, realtime: Rea
     return user;
   }
 
-  /** Salva o arquivo novo, grava no banco e só então apaga o antigo. */
   async function replaceImage(
     userId: string,
     folder: 'avatars' | 'banners',
@@ -37,15 +36,9 @@ export function createUsersService(prisma: PrismaClient, env: Env, realtime: Rea
     bytes: Uint8Array | undefined,
   ): Promise<AuthUser> {
     const current = await findUser(userId);
-    const path = await uploads.save(folder, userId, bytes);
-    let user: User;
-    try {
-      user = await prisma.user.update({ where: { id: userId }, data: { [column]: path } });
-    } catch (e) {
-      await uploads.remove(path);
-      throw e;
-    }
-    await uploads.remove(current[column]);
+    const user = await uploads.replace(folder, userId, bytes, current[column], (path) =>
+      prisma.user.update({ where: { id: userId }, data: { [column]: path } }),
+    );
     await broadcastUpdate(user);
     return toAuthUser(user, env);
   }
@@ -71,7 +64,7 @@ export function createUsersService(prisma: PrismaClient, env: Env, realtime: Rea
     async removeBanner(userId: string): Promise<AuthUser> {
       const current = await findUser(userId);
       const user = await prisma.user.update({ where: { id: userId }, data: { bannerPath: null } });
-      await uploads.remove(current.bannerPath);
+      await uploads.discard(current.bannerPath);
       await broadcastUpdate(user);
       return toAuthUser(user, env);
     },
