@@ -114,7 +114,7 @@ function ProfileForm({ user, onClose }: { user: AuthUser; onClose(): void }) {
             maxBytes={BANNER_MAX_BYTES}
             onPick={onPickBanner}
           />
-          {bannerSrc && (
+          {user.bannerUrl && !bannerRemoved && (
             <Button type="button" variant="quiet" onClick={onRemoveBanner}>
               Remover banner
             </Button>
