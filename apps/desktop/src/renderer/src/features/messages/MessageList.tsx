@@ -8,6 +8,8 @@ import { useDeleteMessage, useMessages } from './queries';
 interface Props {
   channel: ChannelView;
   authors: Map<string, PublicUser>;
+  /** userId para a cor do nome (cargo mais alto com cor). */
+  nameColors: Map<string, string>;
   currentUserId: string | undefined;
 }
 
@@ -15,7 +17,7 @@ interface Props {
  * Histórico do canal. O contêiner usa `flex-col-reverse`: a rolagem começa (e fica) no fim, e
  * as páginas antigas entram no topo sem mexer no que está na tela.
  */
-export function MessageList({ channel, authors, currentUserId }: Props) {
+export function MessageList({ channel, authors, nameColors, currentUserId }: Props) {
   const messages = useMessages(channel.id);
   const deleteMessage = useDeleteMessage();
   const scroller = useRef<HTMLDivElement>(null);
@@ -82,6 +84,7 @@ export function MessageList({ channel, authors, currentUserId }: Props) {
                 key={m.id}
                 message={m}
                 author={authors.get(m.authorId)}
+                nameColor={nameColors.get(m.authorId)}
                 groupStart={isGroupStart(ordered[i - 1], m)}
                 own={m.authorId === currentUserId}
                 editing={editingId === m.id}

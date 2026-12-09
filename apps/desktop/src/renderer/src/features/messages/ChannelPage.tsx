@@ -3,6 +3,7 @@ import { Hash } from 'lucide-react';
 import { useMemo } from 'react';
 import { Navigate, useParams } from 'react-router';
 import { useSession } from '../auth/sessionStore';
+import { useNameColors } from '../roles/useNameColors';
 import { useMembers, useServer } from '../servers/queries';
 import { Composer } from './Composer';
 import { MessageList } from './MessageList';
@@ -24,6 +25,7 @@ export function ChannelPage() {
 function TextChannel({ channel }: { channel: ChannelView }) {
   const { user } = useSession();
   const members = useMembers(channel.serverId);
+  const nameColors = useNameColors(channel.serverId);
   // nome e avatar de cada autor; quem saiu do servidor não está aqui
   const authors = useMemo(
     () => members.data && new Map(members.data.map((m) => [m.user.id, m.user])),
@@ -39,7 +41,12 @@ function TextChannel({ channel }: { channel: ChannelView }) {
         </h1>
       </header>
       {authors ? (
-        <MessageList channel={channel} authors={authors} currentUserId={user?.id} />
+        <MessageList
+          channel={channel}
+          authors={authors}
+          nameColors={nameColors}
+          currentUserId={user?.id}
+        />
       ) : (
         <div className="flex-1" />
       )}

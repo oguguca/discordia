@@ -2,11 +2,13 @@ import type { MemberView } from '@discordia/shared';
 import { Crown } from 'lucide-react';
 import { useId } from 'react';
 import { Avatar } from '../../components/Avatar';
+import { useNameColors } from '../roles/useNameColors';
 import { useMembers } from './queries';
 
 /** Coluna da direita: quem está online e quem não está, cada grupo com a sua contagem. */
 export function MemberList({ serverId }: { serverId: string }) {
   const members = useMembers(serverId);
+  const colors = useNameColors(serverId);
   const online = members.data?.filter((m) => m.online) ?? [];
   const offline = members.data?.filter((m) => !m.online) ?? [];
 
@@ -21,15 +23,22 @@ export function MemberList({ serverId }: { serverId: string }) {
       )}
       {members.data && (
         <>
-          <MemberGroup title={`Online — ${online.length}`} members={online} />
-          <MemberGroup title={`Offline — ${offline.length}`} members={offline} />
+          <MemberGroup title={`Online — ${online.length}`} members={online} colors={colors} />
+          <MemberGroup title={`Offline — ${offline.length}`} members={offline} colors={colors} />
         </>
       )}
     </aside>
   );
 }
 
-function MemberGroup({ title, members }: { title: string; members: MemberView[] }) {
+interface GroupProps {
+  title: string;
+  members: MemberView[];
+  /** userId para a cor do cargo mais alto. */
+  colors: Map<string, string>;
+}
+
+function MemberGroup({ title, members, colors }: GroupProps) {
   const id = useId();
   if (members.length === 0) return null;
   return (
@@ -41,11 +50,7 @@ function MemberGroup({ title, members }: { title: string; members: MemberView[] 
         {members.map((m) => (
           <li key={m.user.id} className="flex items-center gap-3 rounded-md px-2 py-1.5">
             <Avatar user={m.user} size={32} online={m.online} />
-            <span
-              className={`min-w-0 truncate text-[15px] ${m.online ? 'text-chalk-100' : 'text-chalk-500'}`}
-            >
-              {m.user.displayName}
-            </span>
+            <MemberName name={m.user.displayName} online={m.online} color={colors.get(m.user.id)} />
             {m.role === 'OWNER' && (
               <span title="Dono do servidor" className="shrink-0 text-chalk-300">
                 <Crown size={14} aria-hidden />
@@ -56,5 +61,15 @@ function MemberGroup({ title, members }: { title: string; members: MemberView[] 
         ))}
       </ul>
     </section>
+  );
+}
+
+/** Nome na cor do cargo; offline fica mais apagado. Sem cor, o cinza de sempre. */
+function MemberName({ name, online, color }: { name: string; online: boolean; color?: string }) {
+  const tone = color ? (online ? '' : 'opacity-70') : online ? 'text-chalk-100' : 'text-chalk-500';
+  return (
+    <span className={`min-w-0 truncate text-[15px] ${tone}`} style={color ? { color } : undefined}>
+      {name}
+    </span>
   );
 }

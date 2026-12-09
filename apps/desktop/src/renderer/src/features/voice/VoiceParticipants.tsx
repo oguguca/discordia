@@ -4,6 +4,7 @@ import { type Participant, ParticipantEvent, type Room, Track } from 'livekit-cl
 import { HeadphoneOff, MicOff } from 'lucide-react';
 import { Avatar } from '../../components/Avatar';
 import { useSession } from '../auth/sessionStore';
+import { useNameColors } from '../roles/useNameColors';
 import { useMembers } from '../servers/queries';
 import { useVoiceStates } from './queries';
 import { useVoiceSession } from './voiceSession';
@@ -29,6 +30,7 @@ export function VoiceParticipants({ channel }: { channel: ChannelView }) {
 
   // só no canal em que o usuário está dá para saber quem fala, quem mutou e quem ensurdeceu
   const room = voice.channel?.id === channel.id ? voice.room : null;
+  const serverId = channel.serverId;
 
   return (
     <ul aria-label={`Quem está em ${channel.name}`} className="mt-0.5 mb-1 ml-7 space-y-0.5">
@@ -39,11 +41,12 @@ export function VoiceParticipants({ channel }: { channel: ChannelView }) {
           avatarUrl: null,
           bannerUrl: null,
         };
-        if (!room) return <ParticipantRow key={id} user={person} />;
+        if (!room) return <ParticipantRow key={id} serverId={serverId} user={person} />;
         if (id === user?.id) {
           return (
             <LocalParticipantRow
               key={id}
+              serverId={serverId}
               user={person}
               room={room}
               muted={voice.controls.micMuted}
@@ -51,39 +54,53 @@ export function VoiceParticipants({ channel }: { channel: ChannelView }) {
             />
           );
         }
-        return <RemoteParticipantRow key={id} user={person} />;
+        return <RemoteParticipantRow key={id} serverId={serverId} user={person} />;
       })}
     </ul>
   );
 }
 
+interface RowBase {
+  serverId: string;
+  user: PublicUser;
+}
+
 function LocalParticipantRow({
+  serverId,
   user,
   room,
   muted,
   deafened,
-}: {
-  user: PublicUser;
+}: RowBase & {
   room: Room;
   muted: boolean;
   deafened: boolean;
 }) {
   const speaking = useIsSpeaking(room.localParticipant);
-  return <ParticipantRow user={user} speaking={speaking} muted={muted} deafened={deafened} />;
+  return (
+    <ParticipantRow
+      serverId={serverId}
+      user={user}
+      speaking={speaking}
+      muted={muted}
+      deafened={deafened}
+    />
+  );
 }
 
-function RemoteParticipantRow({ user }: { user: PublicUser }) {
+function RemoteParticipantRow({ serverId, user }: RowBase) {
   const participant = useRemoteParticipant(user.id, { updateOnlyOn: INDICATOR_EVENTS });
   // na lista da API, mas ainda não na sala (ou já saiu dela)
-  if (!participant) return <ParticipantRow user={user} />;
-  return <RemoteIndicators user={user} participant={participant} />;
+  if (!participant) return <ParticipantRow serverId={serverId} user={user} />;
+  return <RemoteIndicators serverId={serverId} user={user} participant={participant} />;
 }
 
-function RemoteIndicators({ user, participant }: { user: PublicUser; participant: Participant }) {
+function RemoteIndicators({ serverId, user, participant }: RowBase & { participant: Participant }) {
   const speaking = useIsSpeaking(participant);
   const mic = participant.getTrackPublication(Track.Source.Microphone);
   return (
     <ParticipantRow
+      serverId={serverId}
       user={user}
       speaking={speaking}
       muted={!mic || mic.isMuted}
@@ -93,22 +110,26 @@ function RemoteIndicators({ user, participant }: { user: PublicUser; participant
 }
 
 function ParticipantRow({
+  serverId,
   user,
   speaking = false,
   muted = false,
   deafened = false,
-}: {
-  user: PublicUser;
+}: RowBase & {
   speaking?: boolean;
   muted?: boolean;
   deafened?: boolean;
 }) {
+  // quem não é (mais) membro não está no mapa e fica na cor padrão
+  const color = useNameColors(serverId).get(user.id);
   return (
     <li className="flex items-center gap-2 rounded-md px-2 py-1 text-sm text-chalk-300">
       <span className={`inline-flex rounded-full ${speaking ? 'speaking-ring' : ''}`}>
         <Avatar user={user} size={20} />
       </span>
-      <span className="min-w-0 flex-1 truncate">{user.displayName}</span>
+      <span className="min-w-0 flex-1 truncate" style={color ? { color } : undefined}>
+        {user.displayName}
+      </span>
       {muted && (
         <span title="Microfone desligado" className="shrink-0 text-chalk-500">
           <MicOff size={14} aria-hidden />

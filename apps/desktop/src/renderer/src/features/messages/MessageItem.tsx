@@ -11,6 +11,8 @@ interface Props {
   message: MessageView;
   /** `undefined`: quem escreveu não está mais no servidor. */
   author: PublicUser | undefined;
+  /** Cor do cargo mais alto de quem escreveu, se tiver. */
+  nameColor?: string;
   /** Primeira de um grupo: mostra avatar, nome e hora. */
   groupStart: boolean;
   /** Mensagem de quem está usando o app: pode editar e apagar. */
@@ -25,6 +27,7 @@ const REMOVED_NAME = 'Usuário removido';
 export function MessageItem({
   message,
   author,
+  nameColor,
   groupStart,
   own,
   editing,
@@ -63,7 +66,10 @@ export function MessageItem({
       <div className="min-w-0 flex-1">
         {groupStart ? (
           <p className="flex items-baseline gap-2">
-            <span className={`font-semibold ${author ? 'text-chalk-100' : 'text-chalk-500'}`}>
+            <span
+              className={`font-semibold ${author ? 'text-chalk-100' : 'text-chalk-500'}`}
+              style={author && nameColor ? { color: nameColor } : undefined}
+            >
               {name}
             </span>
             <time dateTime={message.createdAt} className="text-xs text-chalk-500">
