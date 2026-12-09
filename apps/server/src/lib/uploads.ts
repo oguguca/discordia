@@ -14,6 +14,15 @@ export function createUploads(uploadsDir: string) {
     if (path) await rm(join(root, path), { force: true });
   }
 
+  /** Apaga um arquivo que ficou sem uso depois de o banco mudar: falhar aqui não pode virar erro. */
+  async function discard(path: string | null): Promise<void> {
+    try {
+      await remove(path);
+    } catch (e) {
+      console.error(`Não foi possível apagar o arquivo antigo ${path}`, e);
+    }
+  }
+
   return {
     /** Valida pelos bytes, grava e devolve o caminho relativo. */
     async save(
@@ -35,33 +44,35 @@ export function createUploads(uploadsDir: string) {
 
     remove,
 
-    /** Apaga um arquivo que ficou sem uso depois de o banco mudar: falhar aqui não pode virar erro. */
-    async discard(path: string | null): Promise<void> {
-      try {
-        await remove(path);
-      } catch (e) {
-        console.error(`Não foi possível apagar o arquivo antigo ${path}`, e);
-      }
-    },
+    discard,
 
-    /** Salva o arquivo novo, roda `update` (banco) e só então apaga o antigo. */
-    async replace<T>(
-      folder: UploadFolder,
-      ownerId: string,
-      bytes: Uint8Array | undefined,
-      oldPath: string | null,
-      update: (path: string) => Promise<T>,
-    ): Promise<T> {
-      const path = await this.save(folder, ownerId, bytes);
-      let result: T;
+    /**
+     * Troca o arquivo guardado numa coluna sem deixar arquivo órfão, em qualquer ordem de pedidos
+     * simultâneos. `write(expected, next)` grava `next` só se a coluna ainda valer `expected`
+     * (compare-and-set) e diz se gravou; quem grava apaga exatamente o arquivo que saiu. `read`
+     * devolve `undefined` se o dono não existe mais: aí `next` é apagado e o resultado é `false`.
+     */
+    async swap(
+      next: string | null,
+      read: () => Promise<string | null | undefined>,
+      write: (expected: string | null, next: string | null) => Promise<boolean>,
+    ): Promise<boolean> {
       try {
-        result = await update(path);
+        for (;;) {
+          const current = await read();
+          if (current === undefined) {
+            await discard(next);
+            return false;
+          }
+          if (await write(current, next)) {
+            await discard(current);
+            return true;
+          }
+        }
       } catch (e) {
-        await this.discard(path);
+        await discard(next);
         throw e;
       }
-      await this.discard(oldPath);
-      return result;
     },
   };
 }

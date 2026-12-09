@@ -29,18 +29,38 @@ export function createUsersService(prisma: PrismaClient, env: Env, realtime: Rea
     return user;
   }
 
+  type ImageColumn = 'avatarPath' | 'bannerPath';
+
+  /** Grava `next` na coluna (o arquivo que sai é apagado); devolve o usuário atualizado. */
+  async function swapImage(userId: string, column: ImageColumn, next: string | null) {
+    const value = (v: string | null) =>
+      column === 'avatarPath' ? { avatarPath: v } : { bannerPath: v };
+    const swapped = await uploads.swap(
+      next,
+      async () => (await prisma.user.findUnique({ where: { id: userId } }))?.[column],
+      async (expected, path) => {
+        const { count } = await prisma.user.updateMany({
+          where: { id: userId, ...value(expected) },
+          data: value(path),
+        });
+        return count === 1;
+      },
+    );
+    if (!swapped) throw new HttpError(401, 'UNAUTHORIZED', 'Não autenticado');
+    const user = await findUser(userId);
+    await broadcastUpdate(user);
+    return toAuthUser(user, env);
+  }
+
   async function replaceImage(
     userId: string,
     folder: 'avatars' | 'banners',
-    column: 'avatarPath' | 'bannerPath',
+    column: ImageColumn,
     bytes: Uint8Array | undefined,
   ): Promise<AuthUser> {
-    const current = await findUser(userId);
-    const user = await uploads.replace(folder, userId, bytes, current[column], (path) =>
-      prisma.user.update({ where: { id: userId }, data: { [column]: path } }),
-    );
-    await broadcastUpdate(user);
-    return toAuthUser(user, env);
+    await findUser(userId);
+    const path = await uploads.save(folder, userId, bytes);
+    return swapImage(userId, column, path);
   }
 
   return {
@@ -62,11 +82,7 @@ export function createUsersService(prisma: PrismaClient, env: Env, realtime: Rea
     },
 
     async removeBanner(userId: string): Promise<AuthUser> {
-      const current = await findUser(userId);
-      const user = await prisma.user.update({ where: { id: userId }, data: { bannerPath: null } });
-      await uploads.discard(current.bannerPath);
-      await broadcastUpdate(user);
-      return toAuthUser(user, env);
+      return swapImage(userId, 'bannerPath', null);
     },
   };
 }

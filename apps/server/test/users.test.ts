@@ -259,4 +259,19 @@ describe('banner', () => {
     expect(again.status).toBe(200);
     expect(again.body.bannerUrl).toBeNull();
   });
+
+  it('concurrent uploads and removals leave no orphan file', async () => {
+    const ana = await signUp(app, 'Ana');
+    const remove = () => request(app).delete('/users/me/banner').set(bearer(ana.token));
+    const results = await Promise.all([
+      ...Array.from({ length: 6 }, () => uploadBanner(ana.token, PNG)),
+      remove(),
+      remove(),
+    ]);
+    expect(results.every((r) => r.status === 200)).toBe(true);
+
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: ana.user.id } });
+    const files = (await bannerFiles()).filter((f) => f.startsWith(`${ana.user.id}-`));
+    expect(files.map((f) => `banners/${f}`)).toEqual(user.bannerPath ? [user.bannerPath] : []);
+  });
 });

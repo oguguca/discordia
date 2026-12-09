@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -196,6 +196,10 @@ function putIcon(token: string, serverId: string, bytes: Buffer, contentType = '
     .send(bytes);
 }
 
+async function iconFiles(): Promise<string[]> {
+  return readdir(join(env.UPLOADS_DIR, 'icons')).catch(() => []);
+}
+
 function fileOf(url: string) {
   return join(env.UPLOADS_DIR, url.slice(`${env.PUBLIC_URL}/uploads/`.length));
 }
@@ -281,6 +285,33 @@ describe('server icon', () => {
     const res = await request(app).delete(`/servers/${server.id}`).set(bearer(ana.token));
     expect(res.status).toBe(204);
     expect(existsSync(fileOf(url))).toBe(false);
+  });
+
+  it('concurrent icon uploads and removals leave no orphan file', async () => {
+    const ana = await signUp(app, 'Ana');
+    const server = await createServerAs(app, ana.token);
+    const results = await Promise.all([
+      ...Array.from({ length: 6 }, () => putIcon(ana.token, server.id, PNG)),
+      request(app).delete(`/servers/${server.id}/icon`).set(bearer(ana.token)),
+      request(app).delete(`/servers/${server.id}/icon`).set(bearer(ana.token)),
+    ]);
+    expect(results.every((r) => r.status === 200)).toBe(true);
+
+    const row = await prisma.server.findUniqueOrThrow({ where: { id: server.id } });
+    const files = (await iconFiles()).filter((f) => f.startsWith(`${server.id}-`));
+    expect(files.map((f) => `icons/${f}`)).toEqual(row.iconPath ? [row.iconPath] : []);
+  });
+
+  it('icon uploads racing the server delete leave no file', async () => {
+    const ana = await signUp(app, 'Ana');
+    const server = await createServerAs(app, ana.token);
+    const results = await Promise.all([
+      ...Array.from({ length: 4 }, () => putIcon(ana.token, server.id, PNG)),
+      request(app).delete(`/servers/${server.id}`).set(bearer(ana.token)),
+      ...Array.from({ length: 4 }, () => putIcon(ana.token, server.id, PNG)),
+    ]);
+    expect(results.every((r) => [200, 204, 404].includes(r.status))).toBe(true);
+    expect((await iconFiles()).filter((f) => f.startsWith(`${server.id}-`))).toEqual([]);
   });
 
   it('still succeeds when the old icon file cannot be deleted', async () => {

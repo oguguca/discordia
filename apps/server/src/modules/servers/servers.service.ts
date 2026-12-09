@@ -94,6 +94,28 @@ export function createServersService(
 ) {
   const uploads = createUploads(env.UPLOADS_DIR);
 
+  /** Grava `next` como ícone (o arquivo que sai é apagado) e avisa os membros. */
+  async function swapIcon(serverId: string, next: string | null): Promise<ServerSummary> {
+    const notFound = () => new HttpError(404, 'NOT_FOUND', 'Servidor não encontrado');
+    const swapped = await uploads.swap(
+      next,
+      async () => (await prisma.server.findUnique({ where: { id: serverId } }))?.iconPath,
+      async (expected, iconPath) => {
+        const { count } = await prisma.server.updateMany({
+          where: { id: serverId, iconPath: expected },
+          data: { iconPath },
+        });
+        return count === 1;
+      },
+    );
+    if (!swapped) throw notFound();
+    const server = await prisma.server.findUnique({ where: { id: serverId } });
+    if (!server) throw notFound();
+    const summary = toServerSummary(server, env);
+    realtime.emitToServer(serverId, 'server:updated', { server: summary });
+    return summary;
+  }
+
   return {
     async list(userId: string): Promise<ServerSummary[]> {
       const memberships = await prisma.member.findMany({
@@ -145,13 +167,14 @@ export function createServersService(
 
     async remove(userId: string, serverId: string): Promise<void> {
       await requireOwner(prisma, serverId, userId);
-      const server = await prisma.server.findUniqueOrThrow({ where: { id: serverId } });
       // Lidos antes: o delete leva os canais junto.
       const voiceChannels = await prisma.channel.findMany({
         where: { serverId, type: 'VOICE' },
         select: { id: true },
       });
-      await prisma.server.delete({ where: { id: serverId } });
+      // O delete devolve o ícone que estava gravado nele: um envio que chegue depois não acha o
+      // servidor e apaga o próprio arquivo.
+      const server = await prisma.server.delete({ where: { id: serverId } });
       realtime.emitToServer(serverId, 'server:deleted', { serverId });
       await Promise.all(voiceChannels.map(({ id }) => voice.closeChannel(id, serverId)));
       realtime.closeServer(serverId);
@@ -164,26 +187,13 @@ export function createServersService(
       bytes: Uint8Array | undefined,
     ): Promise<ServerSummary> {
       await requireOwner(prisma, serverId, userId);
-      const current = await prisma.server.findUniqueOrThrow({ where: { id: serverId } });
-      const server = await uploads.replace('icons', serverId, bytes, current.iconPath, (path) =>
-        prisma.server.update({ where: { id: serverId }, data: { iconPath: path } }),
-      );
-      const summary = toServerSummary(server, env);
-      realtime.emitToServer(serverId, 'server:updated', { server: summary });
-      return summary;
+      const path = await uploads.save('icons', serverId, bytes);
+      return swapIcon(serverId, path);
     },
 
     async removeIcon(userId: string, serverId: string): Promise<ServerSummary> {
       await requireOwner(prisma, serverId, userId);
-      const current = await prisma.server.findUniqueOrThrow({ where: { id: serverId } });
-      const server = await prisma.server.update({
-        where: { id: serverId },
-        data: { iconPath: null },
-      });
-      await uploads.discard(current.iconPath);
-      const summary = toServerSummary(server, env);
-      realtime.emitToServer(serverId, 'server:updated', { server: summary });
-      return summary;
+      return swapIcon(serverId, null);
     },
 
     async members(userId: string, serverId: string): Promise<MemberView[]> {
