@@ -44,7 +44,7 @@ export async function requireRole(
  * geradas pelo Prisma; no SQL cru o search_path continua o padrão.
  */
 function table(schema: string | undefined, name: string): Prisma.Sql {
-  if (schema === undefined) return Prisma.raw(`"${name}"`);
+  if (!schema) return Prisma.raw(`"${name}"`);
   if (!/^[A-Za-z0-9_]+$/.test(schema)) throw new Error('DATABASE_SCHEMA inválido');
   return Prisma.raw(`"${schema}"."${name}"`);
 }
