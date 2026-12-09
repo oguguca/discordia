@@ -40,7 +40,8 @@ como eco** para quem está assistindo. O instalador instala e o app se atualiza 
 
 ### Não-objetivos (fora do MVP)
 
-- Mensagens diretas (DM), cargos e permissões além de dono e membro.
+- Mensagens diretas (DM), cargos **com permissões** e permissões além de dono e membro. Os
+  cargos visuais (nome, cor, posição) existem: ver `2026-12-07-cargos-e-perfil-design.md`.
 - Anexos de arquivo no chat, reações, emojis customizados, busca de mensagens.
 - Builds para macOS, Linux ou mobile.
 - Push-to-talk (só o atalho de mutar).
