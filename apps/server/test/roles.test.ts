@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetFakeRealtime } from './fakeRealtime';
 import {
   addMember,
@@ -15,6 +15,10 @@ const { app, prisma, realtime } = createTestContext();
 beforeEach(async () => {
   await resetDatabase(prisma);
   resetFakeRealtime(realtime);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 afterAll(async () => {
@@ -397,5 +401,66 @@ describe('roles', () => {
       const biaView = members.body.find((m: { user: { id: string } }) => m.user.id === bia.user.id);
       expect(biaView.roleIds).toEqual([]);
     });
+
+    it('a role or member deleted during the assign is a 404, not a 500', async () => {
+      const ana = await signUp(app, 'Ana');
+      const bia = await signUp(app, 'Bia');
+      const server = await createServerAs(app, ana.token);
+      await addMember(prisma, server.id, bia.user.id);
+      const a = (await createRole(ana.token, server.id, { name: 'A' })).body;
+      const b = (await createRole(ana.token, server.id, { name: 'B' })).body;
+      const createMany = prisma.roleAssignment.createMany.bind(prisma.roleAssignment);
+      const spy = vi.spyOn(prisma.roleAssignment, 'createMany');
+
+      // Apagados entre a checagem de acesso e a escrita.
+      spy.mockImplementationOnce((async (args: Parameters<typeof createMany>[0]) => {
+        await prisma.role.delete({ where: { id: a.id } });
+        return createMany(args);
+      }) as never);
+      const roleGone = await give(ana.token, server.id, bia.user.id, a.id);
+      expect(roleGone.status).toBe(404);
+      expect(roleGone.body.error.message).toBe('Cargo não encontrado');
+
+      spy.mockImplementationOnce((async (args: Parameters<typeof createMany>[0]) => {
+        await prisma.member.delete({
+          where: { serverId_userId: { serverId: server.id, userId: bia.user.id } },
+        });
+        return createMany(args);
+      }) as never);
+      const memberGone = await give(ana.token, server.id, bia.user.id, b.id);
+      expect(memberGone.status).toBe(404);
+      expect(memberGone.body.error.message).toBe('Membro não encontrado');
+    });
+  });
+
+  it('a role deleted during an edit or delete is a 404, not a 500', async () => {
+    const ana = await signUp(app, 'Ana');
+    const server = await createServerAs(app, ana.token);
+    const role = (await createRole(ana.token, server.id, { name: 'A' })).body;
+    const url = `/servers/${server.id}/roles/${role.id}`;
+    const update = prisma.role.update.bind(prisma.role);
+    const remove = prisma.role.delete.bind(prisma.role);
+    vi.spyOn(prisma.role, 'update').mockImplementationOnce((async (
+      args: Parameters<typeof update>[0],
+    ) => {
+      await remove({ where: { id: role.id } });
+      return update(args);
+    }) as never);
+    const edited = await request(app).patch(url).set(bearer(ana.token)).send({ name: 'X' });
+    expect(edited.status).toBe(404);
+    expect(edited.body.error.message).toBe('Cargo não encontrado');
+
+    const other = (await createRole(ana.token, server.id, { name: 'B' })).body;
+    vi.spyOn(prisma.role, 'delete').mockImplementationOnce((async (
+      args: Parameters<typeof remove>[0],
+    ) => {
+      await remove(args);
+      return remove(args);
+    }) as never);
+    const deleted = await request(app)
+      .delete(`/servers/${server.id}/roles/${other.id}`)
+      .set(bearer(ana.token));
+    expect(deleted.status).toBe(404);
+    expect(deleted.body.error.message).toBe('Cargo não encontrado');
   });
 });

@@ -9,6 +9,7 @@ import type {
 import { Prisma, type Role } from '../../generated/prisma/client';
 import { HttpError } from '../../http/errors';
 import type { PrismaClient } from '../../lib/prisma';
+import { isPrismaError } from '../../lib/prismaErrors';
 import type { Realtime } from '../../realtime';
 import { requireMember, requireOwner } from '../servers/access';
 
@@ -35,8 +36,22 @@ export async function requireRole(
   roleId: string,
 ): Promise<Role> {
   const role = await prisma.role.findFirst({ where: { id: roleId, serverId } });
-  if (!role) throw new HttpError(404, 'NOT_FOUND', 'Cargo não encontrado');
+  if (!role) throw roleNotFound();
   return role;
+}
+
+function roleNotFound(): HttpError {
+  return new HttpError(404, 'NOT_FOUND', 'Cargo não encontrado');
+}
+
+/** O cargo sumiu entre a checagem e a escrita (apagado por outro pedido): 404, não 500. */
+async function orRoleNotFound<T>(write: Promise<T>): Promise<T> {
+  try {
+    return await write;
+  } catch (e) {
+    if (isPrismaError(e, 'P2025')) throw roleNotFound();
+    throw e;
+  }
 }
 
 /**
@@ -138,10 +153,12 @@ export function createRolesService(prisma: PrismaClient, realtime: Realtime, sch
     ): Promise<RoleView> {
       await requireOwner(prisma, serverId, userId);
       await requireRole(prisma, serverId, roleId);
-      const role = await prisma.role.update({
-        where: { id: roleId },
-        data: { name: input.name, color: input.color },
-      });
+      const role = await orRoleNotFound(
+        prisma.role.update({
+          where: { id: roleId },
+          data: { name: input.name, color: input.color },
+        }),
+      );
       await emitList(serverId);
       return toRoleView(role);
     },
@@ -149,7 +166,7 @@ export function createRolesService(prisma: PrismaClient, realtime: Realtime, sch
     async remove(userId: string, serverId: string, roleId: string): Promise<void> {
       await requireOwner(prisma, serverId, userId);
       await requireRole(prisma, serverId, roleId);
-      await prisma.role.delete({ where: { id: roleId } });
+      await orRoleNotFound(prisma.role.delete({ where: { id: roleId } }));
       await emitList(serverId);
     },
 
@@ -160,10 +177,17 @@ export function createRolesService(prisma: PrismaClient, realtime: Realtime, sch
       roleId: string,
     ): Promise<MemberRoles> {
       await requireTarget(ownerId, serverId, userId, roleId);
-      await prisma.roleAssignment.createMany({
-        data: [{ serverId, userId, roleId }],
-        skipDuplicates: true,
-      });
+      try {
+        await prisma.roleAssignment.createMany({
+          data: [{ serverId, userId, roleId }],
+          skipDuplicates: true,
+        });
+      } catch (e) {
+        // Membro ou cargo apagado depois da checagem: a chave estrangeira falha. Checar de novo
+        // devolve o 404 certo.
+        if (isPrismaError(e, 'P2003')) await requireTarget(ownerId, serverId, userId, roleId);
+        throw e;
+      }
       return emitMemberRoles(serverId, userId);
     },
 

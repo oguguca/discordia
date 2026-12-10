@@ -302,6 +302,23 @@ describe('server icon', () => {
     expect(files.map((f) => `icons/${f}`)).toEqual(row.iconPath ? [row.iconPath] : []);
   });
 
+  it('a server deleted by another request during the delete is a 404, not a 500', async () => {
+    const ana = await signUp(app, 'Ana');
+    const server = await createServerAs(app, ana.token);
+    const remove = prisma.server.delete.bind(prisma.server);
+    const spy = vi.spyOn(prisma.server, 'delete').mockImplementationOnce((async (
+      args: Parameters<typeof remove>[0],
+    ) => {
+      await remove(args);
+      return remove(args);
+    }) as never);
+
+    const res = await request(app).delete(`/servers/${server.id}`).set(bearer(ana.token));
+    spy.mockRestore();
+    expect(res.status).toBe(404);
+    expect(res.body.error.message).toBe('Servidor não encontrado');
+  });
+
   it('icon uploads racing the server delete leave no file', async () => {
     const ana = await signUp(app, 'Ana');
     const server = await createServerAs(app, ana.token);

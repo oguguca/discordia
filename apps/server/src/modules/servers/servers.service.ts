@@ -10,6 +10,7 @@ import type { Env } from '../../env';
 import type { Channel, Member, Prisma, Server, User } from '../../generated/prisma/client';
 import { HttpError } from '../../http/errors';
 import type { PrismaClient } from '../../lib/prisma';
+import { isPrismaError } from '../../lib/prismaErrors';
 import { createUploads } from '../../lib/uploads';
 import type { Realtime } from '../../realtime';
 import { toPublicUser, uploadUrl } from '../users/publicUser';
@@ -174,7 +175,13 @@ export function createServersService(
       });
       // O delete devolve o ícone que estava gravado nele: um envio que chegue depois não acha o
       // servidor e apaga o próprio arquivo.
-      const server = await prisma.server.delete({ where: { id: serverId } });
+      const server = await prisma.server.delete({ where: { id: serverId } }).catch((e: unknown) => {
+        // apagado por outro pedido depois da checagem de acesso
+        if (isPrismaError(e, 'P2025')) {
+          throw new HttpError(404, 'NOT_FOUND', 'Servidor não encontrado');
+        }
+        throw e;
+      });
       realtime.emitToServer(serverId, 'server:deleted', { serverId });
       await Promise.all(voiceChannels.map(({ id }) => voice.closeChannel(id, serverId)));
       realtime.closeServer(serverId);
