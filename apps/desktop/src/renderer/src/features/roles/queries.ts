@@ -6,7 +6,13 @@ import type {
   RoleView,
   UpdateRoleInput,
 } from '@discordia/shared';
-import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  type MutationOptions,
+  type QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { qk } from '../../lib/queryClient';
 import { pruneRoleIds, removeRoleId, setMemberRoles } from '../servers/serverCache';
@@ -95,33 +101,46 @@ export function useDeleteRole() {
   });
 }
 
-/** Otimista: mostra a nova ordem já, volta ao que era se a API recusar. */
 export function useReorderRoles() {
-  const client = useQueryClient();
-  return useMutation({
+  return useMutation(reorderRolesOptions(useQueryClient()));
+}
+
+const REORDER_KEY = ['roles', 'reorder'] as const;
+
+/**
+ * Otimista: mostra a nova ordem já. Os pedidos vão um de cada vez, na ordem dos cliques (o
+ * `scope`), e só o último a terminar grava a resposta: a de um pedido mais velho mostraria uma
+ * ordem já superada. Se falhar, recarrega a lista em vez de voltar a uma cópia, que poderia
+ * apagar o que chegou pelo socket enquanto isso.
+ */
+export function reorderRolesOptions(client: QueryClient) {
+  const newerPending = () => client.isMutating({ mutationKey: REORDER_KEY }) > 1;
+  return {
+    mutationKey: REORDER_KEY,
+    scope: { id: 'roles-reorder' },
     mutationFn: ({ serverId, roleIds }: ReorderRolesInput & { serverId: string }) =>
       api.request<RoleView[]>(`/servers/${serverId}/roles/order`, json('PUT', { roleIds })),
     onMutate: async ({ serverId, roleIds }) => {
       await client.cancelQueries({ queryKey: qk.roles(serverId) });
       const previous = client.getQueryData<RoleView[]>(qk.roles(serverId));
-      if (previous) {
-        const byId = new Map(previous.map((r) => [r.id, r]));
-        const listed = new Set(roleIds);
-        const reordered = roleIds.flatMap((id, index) => {
-          const role = byId.get(id);
-          return role ? [{ ...role, position: roleIds.length - 1 - index }] : [];
-        });
-        // cargos em cache que não vieram na lista ficam no fim, em vez de sumir
-        const leftovers = previous.filter((r) => !listed.has(r.id));
-        client.setQueryData<RoleView[]>(qk.roles(serverId), [...reordered, ...leftovers]);
-      }
-      return { previous };
+      if (!previous) return;
+      const byId = new Map(previous.map((r) => [r.id, r]));
+      const listed = new Set(roleIds);
+      const reordered = roleIds.flatMap((id, index) => {
+        const role = byId.get(id);
+        return role ? [{ ...role, position: roleIds.length - 1 - index }] : [];
+      });
+      // cargos em cache que não vieram na lista ficam no fim, em vez de sumir
+      const leftovers = previous.filter((r) => !listed.has(r.id));
+      client.setQueryData<RoleView[]>(qk.roles(serverId), [...reordered, ...leftovers]);
     },
-    onError: (_, { serverId }, context) => {
-      if (context?.previous) client.setQueryData(qk.roles(serverId), context.previous);
+    onError: (_, { serverId }) => {
+      if (!newerPending()) void client.invalidateQueries({ queryKey: qk.roles(serverId) });
     },
-    onSuccess: (roles, { serverId }) => applyRoles(client, serverId, roles),
-  });
+    onSuccess: (roles, { serverId }) => {
+      if (!newerPending()) applyRoles(client, serverId, roles);
+    },
+  } satisfies MutationOptions<RoleView[], Error, ReorderRolesInput & { serverId: string }>;
 }
 
 type MemberRoleInput = { serverId: string; userId: string; roleId: string };
